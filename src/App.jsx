@@ -1,0 +1,28 @@
+import { Routes, Route, Navigate } from 'react-router-dom';
+import { useApp } from './context/AppContext';
+import LoginScreen from './screens/LoginScreen';
+import ProjectList from './screens/ProjectList';
+import Workspace from './screens/Workspace';
+
+const LoadingScreen = () => (
+  <div style={{ padding: '40px', textAlign: 'center' }}>
+    <div className="loading-spinner"></div>
+    <p style={{ marginTop: '20px', color: 'var(--text-muted)' }}>جارٍ التحميل...</p>
+  </div>
+);
+
+function App() {
+  const { user, loading } = useApp();
+
+  if (loading) return <LoadingScreen />;
+
+  return (
+    <Routes>
+      <Route path="/" element={!user ? <LoginScreen /> : <Navigate to="/projects" replace />} />
+      <Route path="/projects" element={user ? <ProjectList /> : <Navigate to="/" replace />} />
+      <Route path="/workspace/:projectId" element={user ? <Workspace /> : <Navigate to="/" replace />} />
+    </Routes>
+  );
+}
+
+export default App;
