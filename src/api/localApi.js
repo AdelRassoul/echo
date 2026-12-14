@@ -4,9 +4,23 @@ import { generateId } from '../utils';
 const delay = () => new Promise(resolve => setTimeout(resolve, 150 + Math.random() * 250));
 
 // Helper to load/save local data
+const DEMO_USER_ID_PREFIX = 'local_user_';
+
+// Helper to load/save local data
 const loadLocalData = () => {
   const stored = localStorage.getItem('echo_local_db');
-  return stored ? JSON.parse(stored) : JSON.parse(JSON.stringify(initialMockData.local));
+  const data = stored
+    ? JSON.parse(stored)
+    : JSON.parse(JSON.stringify(initialMockData.local));
+
+  // Real accounts are the only source of truth for offline leases now.
+  // Drop the demo profiles baked into the mock seed (ids local_user_*);
+  // generated real ids are always id_*, so this never touches them.
+  data.app_users = Array.isArray(data.app_users)
+    ? data.app_users.filter(u => !String(u.id || '').startsWith(DEMO_USER_ID_PREFIX))
+    : [];
+
+  return data;
 };
 
 const saveLocalData = (data) => {
@@ -696,4 +710,57 @@ export const renameSnapshot = async (nodeId, snapshotId, newName) => {
     snapshot.name = newName;
     saveLocalData(data);
   }
+};
+
+
+// === SEED LOCAL WORKSPACE FOR A REAL ACCOUNT ===
+// Real backend accounts key local data by username. Clone the demo manuscript
+// (projects, tree, tabs, snapshots, library) under the new key once, with fresh
+// ids, so a first login opens a populated workspace instead of an empty one.
+export const ensureLocalSeed = async (cloudUserId, displayName) => {
+  await delay();
+  const data = loadLocalData();
+  if ((data.projects[cloudUserId] || []).length > 0) return;
+
+  const seed = initialMockData.local;
+  const seedProjects = seed.projects?.['cloud_user_1'] || [];
+  if (seedProjects.length === 0) return;
+
+  const projMap = {};
+  data.projects[cloudUserId] = seedProjects.map(p => {
+    const nid = generateId();
+    projMap[p.id] = nid;
+    return { ...p, id: nid, lastEdited: Date.now() };
+  });
+
+  const nodeMap = {};
+  Object.entries(seed.nodes || {}).forEach(([pid, nodes]) => {
+    const npid = projMap[pid];
+    if (!npid) return;
+    data.nodes[npid] = nodes.map(n => {
+      const nid = generateId();
+      nodeMap[n.id] = nid;
+      return { ...n, id: nid };
+    });
+  });
+  Object.values(data.nodes).forEach(list => list.forEach(n => {
+    if (n.parentId && nodeMap[n.parentId]) n.parentId = nodeMap[n.parentId];
+  }));
+
+  Object.entries(seed.openTabs || {}).forEach(([pid, tabs]) => {
+    const npid = projMap[pid];
+    if (!npid) return;
+    data.openTabs[npid] = tabs.map(t => ({ ...t, id: generateId(), nodeId: nodeMap[t.nodeId] || t.nodeId }));
+  });
+
+  Object.entries(seed.snapshots || {}).forEach(([nid, snaps]) => {
+    const nnid = nodeMap[nid];
+    if (!nnid) return;
+    data.snapshots[nnid] = snaps.map(s => ({ ...s, id: generateId(), node_id: nnid }));
+  });
+
+  data.library[cloudUserId] = (seed.library?.['cloud_user_1'] || []).map(b => ({ ...b, id: generateId(), isNew: false }));
+  data.settings[cloudUserId] = { classifierMode: 'local', ...(seed.settings?.['cloud_user_1'] || {}) };
+
+  saveLocalData(data);
 };

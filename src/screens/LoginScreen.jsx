@@ -1,69 +1,39 @@
 import { useState, useEffect, useRef, useId } from 'react';
+import { useNavigate, useLocation } from 'react-router-dom';
 import { useApp } from '../context/AppContext';
 import { useTheme, VISIONS } from '../theme';
-import { listLocalProfiles } from '../api';
+import { register, listLocalProfiles } from '../api';
+import { readPending, writePending, getDeviceName } from '../api/session';
 import { toArabicDigits } from '../utils';
+import '../styles/login.css';
 
-function EchoMark() {
-  return (
-    <span className="mark" aria-hidden="true">
-      <svg width="30" height="30" viewBox="0 0 40 40" fill="none">
-        <path
-          d="M18 8.5 L24.6 22 L18 30.5 L11.4 22 Z"
-          stroke="var(--on-indigo)" strokeWidth="1.7" strokeLinejoin="round"
-        />
-        <path d="M18 14.6 V23.4" stroke="var(--on-indigo)" strokeWidth="1.7" strokeLinecap="round" />
-        <path
-          d="M27.4 13.6 A 8.6 8.6 0 0 1 27.4 26.4"
-          stroke="var(--mark-arc)" strokeWidth="1.8" strokeLinecap="round"
-        />
-        <path
-          d="M31.8 10.2 A 13 13 0 0 1 31.8 29.8"
-          stroke="var(--mark-arc)" strokeWidth="1.5" strokeLinecap="round" opacity="0.55"
-        />
-      </svg>
-    </span>
-  );
-}
+const ECHO_LINE = 'ما تكتبه اليوم يبقى صدًا للغد';
+const ECHO_SIZES = [72, 58, 46];
+const ECHO_OPACITY = [1, 0.35, 0.07];
+const ECHO_BLUR = [0, 1.5, 3];
 
-function AutofillDecoy() {
-  return (
-    <div className="hp" aria-hidden="true">
-      <input type="text" name="username" autoComplete="username" tabIndex={-1} />
-      <input type="password" name="password" autoComplete="current-password" tabIndex={-1} />
-    </div>
-  );
-}
-
-function Line({ label, type = 'text', value, onChange, placeholder, name, autoComplete = 'off', inputMode, enterKeyHint, toggle, note, noteKind, invalid, extra }) {
+function Field({ label, type = 'text', value, onChange, autoComplete, trailing, note, noteKind, invalid, autoFocus }) {
   const id = useId();
   return (
-    <div className="f">
-      <label className="f-label" htmlFor={id}>{label}</label>
-      <div className="f-line-wrap">
-        <input
-          id={id}
-          name={name}
-          className={`f-line${toggle ? ' has-toggle' : ''}`}
-          type={type}
-          inputMode={inputMode}
-          enterKeyHint={enterKeyHint}
-          value={value}
-          onChange={(e) => onChange(e.target.value)}
-          placeholder={placeholder}
-          autoComplete={autoComplete}
-          autoCorrect="off"
-          autoCapitalize="none"
-          spellCheck={false}
-          data-lpignore="true"
-          data-1p-ignore="true"
-          data-form-type="other"
-          aria-invalid={invalid || undefined}
-        />
-        {toggle}
+    <div className="lg-fieldrow">
+      <div className="lg-labrow">
+        <label className="lg-label" htmlFor={id}>{label}</label>
+        {trailing}
       </div>
-      {extra}
-      {note && <div className={`f-note${noteKind ? ' ' + noteKind : ''}`}>{note}</div>}
+      <input
+        id={id}
+        className="lg-input"
+        type={type}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        autoComplete={autoComplete}
+        aria-invalid={invalid || undefined}
+        autoFocus={autoFocus}
+        spellCheck={false}
+        autoCorrect="off"
+        autoCapitalize="none"
+      />
+      {note && <div className={`lg-note${noteKind ? ' ' + noteKind : ''}`}>{note}</div>}
     </div>
   );
 }
@@ -79,33 +49,34 @@ const strengthOf = (p) => {
 };
 const STRENGTH = ['—', 'ضعيفة', 'مقبولة', 'جيدة', 'قوية'];
 
-/* live countdown: hours+minutes, then minutes+seconds, then seconds */
-const countdown = (ms) => {
-  const total = Math.max(0, Math.floor(ms / 1000));
-  const h = Math.floor(total / 3600);
-  const m = Math.floor((total % 3600) / 60);
-  const s = total % 60;
-  if (h > 0) return `متبقي ${toArabicDigits(h)} ساعة و${toArabicDigits(m)} دقيقة`;
-  if (m > 0) return `متبقي ${toArabicDigits(m)} دقيقة و${toArabicDigits(s)} ثانية`;
-  return `متبقي ${toArabicDigits(s)} ثانية`;
+const MONTHS = ['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
+const until = (ts) => {
+  const d = new Date(ts);
+  return `${toArabicDigits(d.getDate())} ${MONTHS[d.getMonth()]} ${toArabicDigits(d.getFullYear())}`;
 };
 
 export default function LoginScreen() {
-  const { login, register, loginOffline, isOnline } = useApp();
+  const navigate = useNavigate();
+  const location = useLocation();
+  const { login, loginOffline, isOnline } = useApp();
   const { theme, vision, setTheme, setVision } = useTheme();
 
-  const [mode, setMode] = useState('login');
-  const [username, setUsername] = useState('');
-  const [displayName, setDisplayName] = useState('');
-  const [email, setEmail] = useState('');
+  const pendingProfile = readPending();
+
+  const [mode, setMode] = useState(location.state?.mode === 'register' ? 'register' : 'login');
+  const [username, setUsername] = useState(location.state?.username || pendingProfile?.username || '');
+  const [displayName, setDisplayName] = useState(pendingProfile?.displayName || '');
+  const [email, setEmail] = useState(pendingProfile?.email || '');
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
+  const [deviceName, setDeviceNameState] = useState(getDeviceName());
   const [reveal, setReveal] = useState(false);
   const [error, setError] = useState('');
+  const [info, setInfo] = useState(location.state?.verified ? 'تم التحقق من بريدك. سجّل الدخول الآن.' : '');
   const [busy, setBusy] = useState(false);
+  const [slow, setSlow] = useState(false);
   const [profiles, setProfiles] = useState([]);
   const [leafOpen, setLeafOpen] = useState(false);
-  const [now, setNow] = useState(() => Date.now());
 
   const visionRef = useRef(null);
 
@@ -115,13 +86,11 @@ export default function LoginScreen() {
     return () => { alive = false; };
   }, []);
 
-  /* tick only while the offline list is on screen */
   useEffect(() => {
-    if (mode !== 'offline') return;
-    setNow(Date.now());
-    const t = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(t);
-  }, [mode]);
+    if (!busy) { setSlow(false); return; }
+    const t = setTimeout(() => setSlow(true), 6000);
+    return () => clearTimeout(t);
+  }, [busy]);
 
   useEffect(() => {
     if (!leafOpen) return;
@@ -129,7 +98,10 @@ export default function LoginScreen() {
     const key = (e) => { if (e.key === 'Escape') setLeafOpen(false); };
     document.addEventListener('mousedown', down);
     document.addEventListener('keydown', key);
-    return () => { document.removeEventListener('mousedown', down); document.removeEventListener('keydown', key); };
+    return () => {
+      document.removeEventListener('mousedown', down);
+      document.removeEventListener('keydown', key);
+    };
   }, [leafOpen]);
 
   const go = (next) => { setMode(next); setError(''); };
@@ -137,10 +109,25 @@ export default function LoginScreen() {
   const doLogin = async (e) => {
     e.preventDefault();
     if (!username.trim() || !password) { setError('يرجى إدخال اسم المستخدم وكلمة المرور'); return; }
-    setBusy(true); setError('');
-    try { await login({ username: username.trim(), password }); }
-    catch (err) { setError(err?.message || 'تعذّر تسجيل الدخول'); }
-    finally { setBusy(false); }
+
+    setBusy(true); setError(''); setInfo('');
+    try {
+      await login({
+        username: username.trim(),
+        password,
+        deviceName: deviceName.trim()
+      });
+    } catch (err) {
+      if (err?.kind === 'verification') {
+        const gateEmail = err.email || readPending()?.email || '';
+        if (gateEmail) navigate('/verify', { state: { email: gateEmail, cooldown: 60 } });
+        else setError(err.message || 'يجب التحقق من البريد الإلكتروني قبل الدخول');
+        return;
+      }
+      setError(err?.message || 'تعذّر تسجيل الدخول');
+    } finally {
+      setBusy(false);
+    }
   };
 
   const doRegister = async (e) => {
@@ -149,14 +136,33 @@ export default function LoginScreen() {
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) { setError('البريد الإلكتروني غير صالح'); return; }
     if (password.length < 6) { setError('كلمة المرور يجب أن تكون ٦ أحرف على الأقل'); return; }
     if (password !== confirm) { setError('كلمتا المرور غير متطابقتين'); return; }
-    setBusy(true); setError('');
-    try { await register({ username: username.trim(), displayName: displayName.trim(), email: email.trim(), password }); }
-    catch (err) { setError(err?.message || 'تعذّر إنشاء الحساب'); }
-    finally { setBusy(false); }
+
+    setBusy(true); setError(''); setInfo('');
+    try {
+      const r = await register({
+        username: username.trim(),
+        displayName: displayName.trim(),
+        email: email.trim(),
+        password
+      });
+
+      const normalized = r?.email || email.trim();
+      writePending({
+        username: username.trim(),
+        displayName: displayName.trim(),
+        email: normalized
+      });
+
+      navigate('/verify', { state: { email: normalized, cooldown: 60 } });
+    } catch (err) {
+      setError(err?.message || 'تعذّر إنشاء الحساب');
+    } finally {
+      setBusy(false);
+    }
   };
 
   const doOffline = async (p) => {
-    if (p.leaseExpiresAt - Date.now() <= 0) { setError('انتهى الوصول دون اتصال، اتصل بالإنترنت وسجّل الدخول'); return; }
+    if (!p.isLeaseValid) { setError('انتهى الوصول دون اتصال، اتصل بالإنترنت وسجّل الدخول'); return; }
     setBusy(true); setError('');
     try { await loginOffline(p); }
     catch (err) { setError(err?.message || 'تعذّر الدخول دون اتصال'); }
@@ -173,15 +179,13 @@ export default function LoginScreen() {
       : { t: 'حسابات هذا الجهاز', s: 'ادخل بلا كلمة مرور ما دام إذن الوصول ساريًا.' };
 
   const revealToggle = (
-    <button type="button" className="f-toggle" onClick={() => setReveal(v => !v)}>
+    <button type="button" className="lg-reveal" onClick={() => setReveal(v => !v)}>
       {reveal ? 'إخفاء' : 'إظهار'}
     </button>
   );
 
   return (
-    <div className="room">
-      <div className="room-grain" aria-hidden="true" />
-
+    <div className="lg-room">
       <div className="bar">
         <div className="bar-start">
           <span className={`wire${isOnline ? '' : ' off'}`} role="status">
@@ -207,7 +211,7 @@ export default function LoginScreen() {
                 <p>يُطبَّق فوق المظهر الفاتح أو الداكن، ويُحفظ على هذا المتصفح.</p>
                 {VISIONS.map(v => (
                   <label key={v.id}>
-                    <input type="radio" name="vision" value={v.id} checked={vision === v.id} onChange={() => setVision(v.id)} />
+                    <input type="radio" name="vision-login" value={v.id} checked={vision === v.id} onChange={() => setVision(v.id)} />
                     <span>{v.label}<span className="lat">{v.hint}</span></span>
                     <span className="chips" aria-hidden="true">{v.swatch.map(c => <i key={c} style={{ background: c }} />)}</span>
                   </label>
@@ -223,137 +227,145 @@ export default function LoginScreen() {
         </div>
       </div>
 
-      <div className="desk">
-        <main className="sheet">
-          <div className="title-page">
-            <div className="lockup">
-              <EchoMark />
-              <span className="wordmark">صدى</span>
-            </div>
-            <div className="title-rule" aria-hidden="true" />
-            <div className="tagline">بيئة الكتابة العربية</div>
-          </div>
+      <div className="lg-split">
+        <section className="lg-formcol">
+          <div className="lg-inner">
+            <div className="lg-word">صدى</div>
 
-          <h1 className="form-head">{head.t}<span>{head.s}</span></h1>
+            <div className="lg-form">
+              <h1 className="lg-title">{head.t}</h1>
+              <p className="lg-sub">{head.s}</p>
 
-          {error && <div className="warning" role="alert">{error}</div>}
+              {info && !error && <div className="lg-alert ok" role="status">{info}</div>}
+              {error && <div className="lg-alert" role="alert">{error}</div>}
 
-          {mode === 'login' && (
-            <>
-              <form onSubmit={doLogin} noValidate autoComplete="off">
-                <AutofillDecoy />
-                <Line
-                  label="اسم المستخدم"
-                  name="echo-query"
-                  type="search"
-                  inputMode="text"
-                  enterKeyHint="next"
-                  value={username}
-                  onChange={setUsername}
-                  placeholder="أدخل اسم المستخدم"
-                />
-                <Line
-                  label="كلمة المرور"
-                  name="echo-secret"
-                  type={reveal ? 'text' : 'password'}
-                  autoComplete="new-password"
-                  enterKeyHint="go"
-                  value={password}
-                  onChange={setPassword}
-                  placeholder="أدخل كلمة المرور"
-                  toggle={revealToggle}
-                />
-                <button className="go" type="submit" disabled={busy}>
-                  {busy ? <><span className="loading-spinner" />جارٍ الدخول</> : 'دخول'}
-                </button>
-              </form>
-
-              <p className="alt">ليس لديك حساب؟ <button className="quiet-link" onClick={() => go('register')}>أنشئ حسابًا</button></p>
-
-              {profiles.length > 0 && (
+              {mode === 'login' && (
                 <>
-                  <div className="sep">أو</div>
-                  <button className="plain-wide" onClick={() => go('offline')}>متابعة دون اتصال</button>
+                  <form onSubmit={doLogin} noValidate>
+                    <Field label="اسم المستخدم" value={username} onChange={setUsername} autoComplete="username" autoFocus />
+                    <Field
+                      label="كلمة المرور"
+                      type={reveal ? 'text' : 'password'}
+                      value={password}
+                      onChange={setPassword}
+                      autoComplete="current-password"
+                      trailing={revealToggle}
+                    />
+                    <Field
+                      label="اسم هذا الجهاز"
+                      value={deviceName}
+                      onChange={setDeviceNameState}
+                      autoComplete="off"
+                      note="يمكنك تغييره لاحقًا من إدارة الأجهزة"
+                    />
+                    <button className="lg-go" type="submit" disabled={busy}>
+                      {busy ? <><span className="loading-spinner" />جارٍ الدخول</> : 'دخول'}
+                    </button>
+                    {busy && slow && <p className="lg-note">قد يستغرق أول طلب حتى دقيقة بينما يستيقظ الخادم…</p>}
+                  </form>
+
+                  <p className="lg-alt">ليس لديك حساب؟ <button className="lg-link" onClick={() => go('register')}>إنشاء حساب</button></p>
+
+                  {profiles.length > 0 && (
+                    <>
+                      <div className="lg-or">أو</div>
+                      <button className="lg-quietlink" onClick={() => go('offline')}>
+                        متابعة دون اتصال
+                        <span className="lg-arrow" aria-hidden="true">←</span>
+                      </button>
+                    </>
+                  )}
                 </>
               )}
-            </>
-          )}
 
-          {mode === 'register' && (
-            <>
-              <form onSubmit={doRegister} noValidate autoComplete="off">
-                <AutofillDecoy />
-                <Line label="اسم المستخدم" name="echo-query" type="search" inputMode="text" value={username} onChange={setUsername} placeholder="أدخل اسم المستخدم" />
-                <Line label="الاسم المعروض" name="echo-display" value={displayName} onChange={setDisplayName} placeholder="مثال: أحمد الكاتب" />
-                <Line label="البريد الإلكتروني" name="echo-mail" type="email" inputMode="email" value={email} onChange={setEmail} placeholder="name@example.com" />
-                <Line
-                  label="كلمة المرور"
-                  name="echo-secret"
-                  type={reveal ? 'text' : 'password'}
-                  autoComplete="new-password"
-                  value={password}
-                  onChange={setPassword}
-                  placeholder="٦ أحرف على الأقل"
-                  toggle={revealToggle}
-                  extra={password ? (
-                    <div className="meter" data-level={score} aria-hidden="true"><i style={{ width: `${score * 25}%` }} /></div>
-                  ) : null}
-                  note={password ? `قوة كلمة المرور: ${STRENGTH[score]}` : null}
-                />
-                <Line
-                  label="تأكيد كلمة المرور"
-                  name="echo-confirm"
-                  type={reveal ? 'text' : 'password'}
-                  autoComplete="new-password"
-                  value={confirm}
-                  onChange={setConfirm}
-                  placeholder="أعد كلمة المرور"
-                  invalid={!!confirm && confirm !== password}
-                  note={confirm ? (confirm === password ? 'متطابقتان' : 'غير متطابقتين') : null}
-                  noteKind={confirm ? (confirm === password ? 'ok' : 'bad') : undefined}
-                />
-                <button className="go" type="submit" disabled={busy}>
-                  {busy ? <><span className="loading-spinner" />جارٍ الإنشاء</> : 'إنشاء الحساب'}
-                </button>
-              </form>
+              {mode === 'register' && (
+                <>
+                  <form onSubmit={doRegister} noValidate>
+                    <Field label="اسم المستخدم" value={username} onChange={setUsername} autoComplete="username" autoFocus />
+                    <Field label="الاسم المعروض" value={displayName} onChange={setDisplayName} autoComplete="name" />
+                    <Field label="البريد الإلكتروني" type="email" value={email} onChange={setEmail} autoComplete="email" />
+                    <Field
+                      label="كلمة المرور"
+                      type={reveal ? 'text' : 'password'}
+                      value={password}
+                      onChange={setPassword}
+                      autoComplete="new-password"
+                      trailing={revealToggle}
+                      note={password ? `قوة كلمة المرور: ${STRENGTH[score]}` : null}
+                    />
+                    {password && (
+                      <div className="lg-meter" data-level={score} aria-hidden="true"><i style={{ width: `${score * 25}%` }} /></div>
+                    )}
+                    <Field
+                      label="تأكيد كلمة المرور"
+                      type={reveal ? 'text' : 'password'}
+                      value={confirm}
+                      onChange={setConfirm}
+                      autoComplete="new-password"
+                      invalid={!!confirm && confirm !== password}
+                      note={confirm ? (confirm === password ? 'متطابقتان' : 'غير متطابقتين') : null}
+                      noteKind={confirm ? (confirm === password ? 'ok' : 'bad') : undefined}
+                    />
+                    <button className="lg-go" type="submit" disabled={busy}>
+                      {busy ? <><span className="loading-spinner" />جارٍ الإنشاء</> : 'إنشاء الحساب'}
+                    </button>
+                    {busy && slow && <p className="lg-note">قد يستغرق أول طلب حتى دقيقة بينما يستيقظ الخادم…</p>}
+                  </form>
 
-              <p className="alt">لديك حساب؟ <button className="quiet-link" onClick={() => go('login')}>سجّل الدخول</button></p>
-            </>
-          )}
-
-          {mode === 'offline' && (
-            <>
-              {profiles.length === 0 ? (
-                <p className="empty-line">لا توجد حسابات محفوظة على هذا الجهاز</p>
-              ) : (
-                <div className="accts">
-                  {profiles.map(p => {
-                    const msLeft = p.leaseExpiresAt - now;
-                    const valid = msLeft > 0;
-                    const low = valid && msLeft < 3600000;
-                    return (
-                      <button key={p.id} className="acct" onClick={() => doOffline(p)} disabled={!valid || busy}>
-                        <span className="acct-body">
-                          <span className="acct-name">{p.displayName}</span>
-                          <span
-                            className={`acct-meta ${valid ? 'ok' : 'bad'}`}
-                            style={{ fontVariantNumeric: 'tabular-nums', ...(low ? { color: 'var(--ochre)' } : null) }}
-                          >
-                            {valid ? countdown(msLeft) : 'انتهى الوصول دون اتصال، اتصل بالإنترنت وسجّل الدخول'}
-                          </span>
-                        </span>
-                        <span className="acct-go">دخول</span>
-                      </button>
-                    );
-                  })}
-                </div>
+                  <p className="lg-alt">لديك حساب؟ <button className="lg-link" onClick={() => go('login')}>تسجيل الدخول</button></p>
+                </>
               )}
 
-              <div className="sep">أو</div>
-              <button className="plain-wide" onClick={() => go('login')}>العودة لتسجيل الدخول</button>
-            </>
-          )}
-        </main>
+              {mode === 'offline' && (
+                <>
+                  {profiles.length === 0 ? (
+                    <p className="lg-empty">لا توجد حسابات محفوظة على هذا الجهاز</p>
+                  ) : (
+                    <div className="lg-accts">
+                      {profiles.map(p => (
+                        <button key={p.id} className="lg-acct" onClick={() => doOffline(p)} disabled={!p.isLeaseValid || busy}>
+                          <span style={{ minWidth: 0 }}>
+                            <span className="lg-acct-name">{p.displayName}</span>
+                            <span className={`lg-acct-meta ${p.isLeaseValid ? 'ok' : 'bad'}`}>
+                              {p.isLeaseValid
+                                ? `صالح حتى ${until(p.leaseExpiresAt)}`
+                                : 'انتهى الوصول دون اتصال، اتصل بالإنترنت وسجّل الدخول'}
+                            </span>
+                          </span>
+                          <span className="lg-acct-go">دخول</span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+
+                  <div className="lg-or">أو</div>
+                  <button className="lg-quietlink" onClick={() => go('login')}>
+                    العودة لتسجيل الدخول
+                    <span className="lg-arrow" aria-hidden="true">←</span>
+                  </button>
+                </>
+              )}
+            </div>
+          </div>
+        </section>
+
+        <aside className="lg-field" aria-hidden="true">
+          {ECHO_SIZES.map((size, i) => (
+            <span
+              key={i}
+              className="lg-line"
+              style={{
+                '--s': `${size}px`,
+                '--o': ECHO_OPACITY[i],
+                '--b': `${ECHO_BLUR[i]}px`,
+                '--d': `${i * 120}ms`,
+                '--i': i
+              }}
+            >
+              {ECHO_LINE}
+            </span>
+          ))}
+        </aside>
       </div>
     </div>
   );

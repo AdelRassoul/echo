@@ -1,15 +1,18 @@
 import { createContext, useState, useContext, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { deviceLogin, register as apiRegister, renewLease, revokeLease } from '../api/authApi';
 import {
-  getSession, clearSession,
-  login as cloudLogin, register as cloudRegister,
-  renewLease, setOnlineStatus, saveLocalProfile, listLocalProfiles
-} from '../api';
-
-const USER_KEY = 'echo_session_user';
-const readUser = () => { try { return JSON.parse(localStorage.getItem(USER_KEY) || 'null'); } catch { return null; } };
-const writeUser = (u) => { try { localStorage.setItem(USER_KEY, JSON.stringify(u)); } catch { /* ignore */ } };
-const dropUser = () => { try { localStorage.removeItem(USER_KEY); } catch { /* ignore */ } };
+  readSession,
+  writeSession,
+  clearSession,
+  getDeviceUuid,
+  getDeviceName,
+  getDefaultDeviceName,
+  setDeviceName,
+  getPlatform,
+  readPending
+} from '../api/session';
+import { saveLocalProfile, listLocalProfiles, ensureLocalSeed } from '../api/localApi';
 
 const AppContext = createContext();
 
@@ -20,113 +23,179 @@ export const AppProvider = ({ children }) => {
   const [loading, setLoading] = useState(true);
   const navigate = useNavigate();
 
-  const remember = (u, expiresAt, mode) =>
-    writeUser({ id: u.id, username: u.username, displayName: u.displayName, deviceId: u.deviceId || null, leaseExpiresAt: expiresAt, mode });
+  const renewSilently = useCallback(async (sess) => {
+    if (!sess?.token) return;
+    try {
+      const r = await renewLease(sess.token);
+      const ms = Date.parse(r.new_expires_at);
+      if (!Number.isFinite(ms)) return;
+      const next = { ...sess, expiresAt: ms };
+      writeSession(next);
+      setLeaseInfo({ expiresAt: ms });
+    } catch (err) {
+      if (err?.status === 401) {
+        clearSession();
+        setUser(null);
+        setLeaseInfo(null);
+      }
+    }
+  }, []);
 
   useEffect(() => {
-    let alive = true;
+    const sess = readSession();
 
-    (async () => {
-      const session = getSession();
-      const stored = readUser();
-      const profiles = await listLocalProfiles().catch(() => []);
-      if (!alive) return;
+    if (!sess?.token || !sess.expiresAt || sess.expiresAt <= Date.now()) {
+      clearSession();
+      setLoading(false);
+    } else {
+      let next = sess;
 
-      let restored = null;
-      let lease = null;
-
-      if (session?.cloudUserId && session.leaseExpiresAt > Date.now()) {
-        const p = profiles.find(x => x.cloudUserId === session.cloudUserId);
-        restored = {
-          id: session.cloudUserId,
-          username: p?.username || stored?.username || '',
-          displayName: p?.displayName || stored?.displayName || '',
-          deviceId: session.deviceId
+      // Migrate older sessions that predate device_uuid support.
+      if (!next.deviceUuid) {
+        next = {
+          ...next,
+          deviceUuid: getDeviceUuid(),
+          deviceName: next.deviceName || getDeviceName(),
+          platform: next.platform || getPlatform()
         };
-        lease = { expiresAt: session.leaseExpiresAt };
-      } else if (stored?.id) {
-        const p = profiles.find(x => x.cloudUserId === stored.id);
-        if (p && p.isLeaseValid) {
-          restored = { id: p.cloudUserId, username: p.username, displayName: p.displayName };
-          lease = { expiresAt: p.leaseExpiresAt };
-        }
+        writeSession(next);
       }
 
-      if (restored) { setUser(restored); setLeaseInfo(lease); }
+      setUser({
+        id: next.username,
+        username: next.username,
+        displayName: next.displayName,
+        email: next.email,
+        deviceUuid: next.deviceUuid,
+        deviceName: next.deviceName
+      });
+      setLeaseInfo({ expiresAt: next.expiresAt });
       setLoading(false);
-    })();
+
+      if (navigator.onLine) renewSilently(next);
+    }
 
     const on = () => {
       setIsOnline(true);
-      setOnlineStatus(true);
-      const s = getSession();
-      if (s?.cloudUserId) {
-        renewLease()
-          .then(r => {
-            if (!alive) return;
-            setLeaseInfo({ expiresAt: r.expiresAt });
-            const st = readUser();
-            if (st) writeUser({ ...st, leaseExpiresAt: r.expiresAt });
-          })
-          .catch(() => {});
-      }
+      const s = readSession();
+      if (s?.token && s.expiresAt > Date.now()) renewSilently(s);
     };
-    const off = () => { setIsOnline(false); setOnlineStatus(false); };
+    const off = () => setIsOnline(false);
 
     window.addEventListener('online', on);
     window.addEventListener('offline', off);
     return () => {
-      alive = false;
       window.removeEventListener('online', on);
       window.removeEventListener('offline', off);
     };
-  }, []);
+  }, [renewSilently]);
 
-  const login = useCallback(async (credentials) => {
-    const r = await cloudLogin(credentials);
-    const u = { id: r.user.id, username: r.user.username, displayName: r.user.display_name, deviceId: r.device.id };
-    setUser(u);
-    setLeaseInfo({ expiresAt: r.lease.expiresAt });
-    remember(u, r.lease.expiresAt, 'online');
-    await saveLocalProfile({
-      cloudUserId: u.id, username: u.username, displayName: u.displayName,
-      leaseToken: r.lease.token, expiresAt: r.lease.expiresAt
+  const login = async ({ username, password, deviceName }) => {
+    const deviceUuid = getDeviceUuid();
+    const platform = getPlatform();
+
+    const editedName = String(deviceName || '').trim();
+    const finalName = editedName || getDeviceName() || getDefaultDeviceName();
+
+    if (editedName) setDeviceName(editedName);
+
+    const res = await deviceLogin({
+      username,
+      password,
+      device_uuid: deviceUuid,
+      device_name: finalName,
+      platform
     });
-    navigate('/projects');
-  }, [navigate]);
 
-  const register = useCallback(async (data) => {
-    const r = await cloudRegister(data);
-    const u = { id: r.user.id, username: r.user.username, displayName: r.user.display_name, deviceId: r.device.id };
-    setUser(u);
-    setLeaseInfo({ expiresAt: r.lease.expiresAt });
-    remember(u, r.lease.expiresAt, 'online');
-    await saveLocalProfile({
-      cloudUserId: u.id, username: u.username, displayName: u.displayName,
-      leaseToken: r.lease.token, expiresAt: r.lease.expiresAt
+    const ms = Date.parse(res.expires_at);
+    const pending = readPending();
+    const profiles = await listLocalProfiles().catch(() => []);
+    const known = profiles.find(p => p.username === username);
+    const displayName = known?.displayName || (pending?.username === username ? pending.displayName : username);
+    const email = known?.email || (pending?.username === username ? pending.email : null);
+
+    const sess = {
+      token: res.token,
+      expiresAt: ms,
+      username,
+      displayName,
+      email,
+      deviceUuid: res.device_uuid || deviceUuid,
+      deviceName: res.device_name || finalName,
+      platform
+    };
+
+    writeSession(sess);
+    await ensureLocalSeed(username, displayName).catch(() => {});
+    saveLocalProfile({
+      cloudUserId: username,
+      username,
+      displayName,
+      leaseToken: res.token,
+      expiresAt: ms
+    }).catch(() => {});
+
+    setUser({
+      id: username,
+      username,
+      displayName,
+      email,
+      deviceUuid: sess.deviceUuid,
+      deviceName: sess.deviceName
     });
+    setLeaseInfo({ expiresAt: ms });
     navigate('/projects');
-  }, [navigate]);
+  };
 
-  const loginOffline = useCallback((profile) => {
-    if (!profile.isLeaseValid) throw new Error('انتهى الوصول دون اتصال');
-    const u = { id: profile.cloudUserId, username: profile.username, displayName: profile.displayName };
-    setUser(u);
-    setLeaseInfo({ expiresAt: profile.leaseExpiresAt });
-    remember(u, profile.leaseExpiresAt, 'offline');
-    navigate('/projects');
-  }, [navigate]);
+  const register = async (data) => apiRegister(data);
 
-  const logout = useCallback(() => {
+  /**
+   * Logout with two modes:
+   * - Normal Sign Out (default): Clears local session only. Lease remains valid for offline access.
+   * - Full Revoke (guestMode=true): Calls /device/revoke to kill the server-side lease, then clears local session.
+   */
+  const logout = async (guestMode = false) => {
+    const sess = readSession();
+    
+    if (guestMode && sess?.token) {
+      try {
+        await revokeLease(sess.token);
+      } catch (err) {
+        console.error('[echo] Failed to revoke lease on logout:', err);
+        // Proceed to clear local state even if server call fails, 
+        // ensuring user is logged out locally regardless.
+      }
+    }
+    
+    clearSession();
     setUser(null);
     setLeaseInfo(null);
-    clearSession();
-    dropUser();
     navigate('/');
-  }, [navigate]);
+  };
+
+  const loginOffline = (profile) => {
+    if (!profile.isLeaseValid) throw new Error('انتهى الوصول دون اتصال');
+    setUser({
+      id: profile.cloudUserId,
+      username: profile.username,
+      displayName: profile.displayName,
+      email: profile.email || null
+    });
+    setLeaseInfo({ expiresAt: profile.leaseExpiresAt });
+    navigate('/projects');
+  };
 
   return (
-    <AppContext.Provider value={{ user, leaseInfo, isOnline, loading, login, register, logout, loginOffline }}>
+    <AppContext.Provider value={{
+      user,
+      leaseInfo,
+      isOnline,
+      loading,
+      login,
+      register,
+      logout,
+      loginOffline
+    }}>
       {children}
     </AppContext.Provider>
   );

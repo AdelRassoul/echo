@@ -3,10 +3,12 @@ import ReactDOM from 'react-dom/client';
 import { BrowserRouter } from 'react-router-dom';
 import { AppProvider } from './context/AppContext';
 import { initTheme } from './theme';
+import { applyFontPrefs, DEFAULT_FONT_PREFS } from './fonts';
 import App from './App';
 import './styles/global.css';
 
 initTheme();
+applyFontPrefs(DEFAULT_FONT_PREFS);
 
 ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>

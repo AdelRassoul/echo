@@ -1,6 +1,7 @@
 import { Routes, Route, Navigate } from 'react-router-dom';
 import { useApp } from './context/AppContext';
 import LoginScreen from './screens/LoginScreen';
+import VerifyScreen from './screens/VerifyScreen';
 import ProjectList from './screens/ProjectList';
 import Workspace from './screens/Workspace';
 
@@ -19,8 +20,10 @@ function App() {
   return (
     <Routes>
       <Route path="/" element={!user ? <LoginScreen /> : <Navigate to="/projects" replace />} />
+      <Route path="/verify" element={!user ? <VerifyScreen /> : <Navigate to="/projects" replace />} />
       <Route path="/projects" element={user ? <ProjectList /> : <Navigate to="/" replace />} />
       <Route path="/workspace/:projectId" element={user ? <Workspace /> : <Navigate to="/" replace />} />
+      <Route path="*" element={<Navigate to={user ? '/projects' : '/'} replace />} />
     </Routes>
   );
 }
