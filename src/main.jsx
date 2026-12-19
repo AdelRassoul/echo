@@ -6,6 +6,7 @@ import { initTheme } from './theme';
 import { applyFontPrefs, DEFAULT_FONT_PREFS } from './fonts';
 import App from './App';
 import './styles/global.css';
+import './styles/shell-fix.css';
 
 initTheme();
 applyFontPrefs(DEFAULT_FONT_PREFS);

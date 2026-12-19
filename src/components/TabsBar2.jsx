@@ -9,12 +9,12 @@ export default function TabsBar({ tabs, activeId, onSelect, onClose }) {
     return <p className="of-empty">لا توجد ملفات مفتوحة</p>;
   }
   return (
-    <nav className="open-files" aria-label="الملفات المفتوحة">
+    <nav className="tabs" aria-label="الملفات المفتوحة">
       {tabs.map(n => (
         <button
           key={n.id}
           type="button"
-          className={`of-tab${activeId === n.id ? ' on' : ''}`}
+          className={`tab${activeId === n.id ? ' on' : ''}`}
           onClick={() => onSelect(n.id)}
         >
           <span style={{ maxWidth: 200, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{n.name}</span>

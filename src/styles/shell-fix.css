@@ -1,0 +1,154 @@
+/* ============================================================
+   App shell corrections — loaded after global.css.
+   Removes the framework defaults that center/constrain the app,
+   paints the shell itself in the app palette so no foreign
+   background can show as an edge strip, and removes every
+   native blue focus decoration from text fields app-wide.
+   ============================================================ */
+
+html,
+body {
+  height: 100%;
+  width: 100%;
+  margin: 0 !important;
+  padding: 0 !important;
+}
+
+/* the shell is painted in the app palette: any exposed gutter,
+   edge or overscroll area matches the page instead of showing
+   a foreign strip */
+html {
+  background: #0F1012;
+  overflow: hidden !important;
+  scrollbar-gutter: auto !important;
+}
+html[data-theme="light"] { background: #F2F2EF; }
+
+body {
+  display: block !important;
+  place-items: initial !important;
+  place-content: initial !important;
+  align-items: initial !important;
+  justify-content: initial !important;
+  min-width: 0 !important;
+  min-height: 100% !important;
+  overflow: hidden !important;
+  scrollbar-gutter: auto !important;
+  background-color: transparent !important;
+  background-image: none !important;
+  border: 0 !important;
+  outline: 0 !important;
+  box-shadow: none !important;
+  text-align: start !important;
+}
+
+#root {
+  display: block !important;
+  width: 100% !important;
+  height: 100% !important;
+  max-width: none !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  border: 0 !important;
+  outline: 0 !important;
+  box-shadow: none !important;
+  background-color: transparent !important;
+  background-image: none !important;
+  text-align: start !important;
+  overflow: hidden;
+}
+
+html::before, html::after,
+body::before, body::after,
+#root::before, #root::after {
+  content: none !important;
+  display: none !important;
+}
+
+/* any unclassed layout wrapper between #root and a screen
+   cannot constrain, pad or edge the page */
+#root > div:not([class]),
+#root > main:not([class]),
+#root > section:not([class]) {
+  max-width: none !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  background: transparent !important;
+}
+
+/* ── document scrollbar in the app's own language ── */
+html {
+  scrollbar-width: thin;
+  scrollbar-color: #2E2F34 transparent;
+}
+html[data-theme="light"] { scrollbar-color: #C9C9C3 transparent; }
+
+::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-corner { background: transparent; }
+::-webkit-scrollbar-thumb { background: #2E2F34; border-radius: 4px; }
+::-webkit-scrollbar-thumb:hover { background: #45464C; }
+html[data-theme="light"] ::-webkit-scrollbar-thumb { background: #C9C9C3; }
+html[data-theme="light"] ::-webkit-scrollbar-thumb:hover { background: #A9A9A2; }
+
+/* ── kill the native blue ring on every text field, at ID strength ── */
+html #root input,
+html #root textarea,
+html #root select,
+html #root input:hover,
+html #root textarea:hover,
+html #root select:hover,
+html #root input:focus,
+html #root textarea:focus,
+html #root select:focus,
+html #root input:focus-visible,
+html #root textarea:focus-visible,
+html #root select:focus-visible,
+html #root input:active,
+html #root textarea:active,
+html #root select:active {
+  outline: none !important;
+  outline-width: 0 !important;
+  outline-offset: 0 !important;
+  box-shadow: none !important;
+  -webkit-box-shadow: none !important;
+  -webkit-tap-highlight-color: transparent !important;
+  background-image: none !important;
+}
+
+html #root input:focus-visible,
+html #root textarea:focus-visible,
+html #root select:focus-visible {
+  outline-color: transparent !important;
+}
+
+/* the field wrapper is the only thing that may show focus */
+html.echo-auth-route #root .in input,
+html.echo-auth-route #root .in textarea {
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+}
+html.echo-auth-route #root *:focus-within { box-shadow: none !important; }
+html.echo-auth-route #root .in { box-shadow: none !important; }
+
+/* autofill must not repaint the field blue or yellow */
+html #root input:-webkit-autofill,
+html #root input:-webkit-autofill:hover,
+html #root input:-webkit-autofill:focus,
+html #root input:-webkit-autofill:active,
+html #root textarea:-webkit-autofill {
+  -webkit-box-shadow: 0 0 0 1000px var(--field, #17181B) inset !important;
+  box-shadow: 0 0 0 1000px var(--field, #17181B) inset !important;
+  -webkit-text-fill-color: var(--text, #EDEDEB) !important;
+  caret-color: var(--text, #EDEDEB) !important;
+  transition: background-color 99999s ease-out 0s;
+}
+
+html #root input,
+html #root textarea,
+html #root select { caret-color: var(--text, #EDEDEB); }
+
+html #root ::selection { background: var(--soft, #1B1C20); color: var(--text, #EDEDEB); }

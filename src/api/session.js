@@ -79,3 +79,8 @@ export const setDeviceName = (name) => {
 export const readPending = () => read(PENDING_KEY);
 export const writePending = (p) => write(PENDING_KEY, p);
 export const clearPending = () => { try { localStorage.removeItem(PENDING_KEY); } catch { /* ignore */ } };
+
+export const setDeviceUuid = (uuid) => {
+  if (!uuid) return;
+  localStorage.setItem('echo_device_uuid', String(uuid));
+};

@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useApp } from '../context/AppContext';
 import { useTheme, VISIONS } from '../theme';
 import { toArabicDigits } from '../utils';
@@ -20,9 +21,16 @@ const Caret = () => (
   </svg>
 );
 
+const BackGlyph = () => (
+  <svg viewBox="0 0 24 24" aria-hidden="true">
+    <path d="M9 6l6 6-6 6" />
+  </svg>
+);
+
 export default function DeskBar({ saveStatus, onAssistant, onSettingsChanged, startExtra, endExtra }) {
-  const { user, leaseInfo, isOnline, logout } = useApp();
+  const { user, leaseInfo, isOnline } = useApp();
   const { theme, vision, setTheme, setVision } = useTheme();
+  const navigate = useNavigate();
 
   const [leafOpen, setLeafOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -30,6 +38,12 @@ export default function DeskBar({ saveStatus, onAssistant, onSettingsChanged, st
 
   const visionRef = useRef(null);
   const menuRef = useRef(null);
+
+  /* Publish the colour-vision preference on the document so the workspace
+     palettes (and every other screen) resolve it. Presentation only. */
+  useEffect(() => {
+    document.documentElement.setAttribute('data-vision', vision || 'none');
+  }, [vision]);
 
   useEffect(() => {
     if (!leafOpen && !menuOpen) return;
@@ -54,29 +68,29 @@ export default function DeskBar({ saveStatus, onAssistant, onSettingsChanged, st
   return (
     <>
       <div className="bar">
-        <div className="bar-start" style={{ gap: 18 }}>
+        <div className="ctl">
           {startExtra}
-          <span className={`wire${isOnline ? '' : ' off'}`} role="status">
-            <i aria-hidden="true" /><span>{isOnline ? 'متصل' : 'غير متصل'}</span>
+          <span className={`st${isOnline ? '' : ' off'}`} role="status">
+            <i className="dot" aria-hidden="true" /><span>{isOnline ? 'متصل' : 'غير متصل'}</span>
           </span>
           {saveStatus && (
-            <span className={`save-state ${save.cls}`} role="status">
-              <i aria-hidden="true" />{save.txt}
+            <span className={`st save-state ${save.cls}`} role="status">
+              <i className="dot" aria-hidden="true" />{save.txt}
             </span>
           )}
         </div>
 
-        <div className="bar-end">
+        <div className="ctl">
           {endExtra}
 
           {onAssistant && (
-            <button type="button" className="vision-open-btn" onClick={onAssistant}>المساعد</button>
+            <button type="button" className="st st-btn" onClick={onAssistant}>المساعد</button>
           )}
 
-          <div className="vision" ref={visionRef}>
+          <div className="vwrap" ref={visionRef}>
             <button
               type="button"
-              className={`vision-open-btn${vision !== 'none' ? ' on' : ''}`}
+              className={`st st-btn${vision !== 'none' ? ' on' : ''}`}
               onClick={() => setLeafOpen(v => !v)}
               aria-expanded={leafOpen}
               aria-haspopup="dialog"
@@ -85,7 +99,7 @@ export default function DeskBar({ saveStatus, onAssistant, onSettingsChanged, st
             </button>
 
             {leafOpen && (
-              <div className="leaf" role="dialog" aria-label="ملاءمة الألوان">
+              <div className="pop" role="dialog" aria-label="ملاءمة الألوان">
                 <h4>ملاءمة الألوان</h4>
                 <p>يُطبَّق فوق المظهر الفاتح أو الداكن، ويُحفظ على هذا المتصفح.</p>
                 {VISIONS.map(v => (
@@ -99,30 +113,31 @@ export default function DeskBar({ saveStatus, onAssistant, onSettingsChanged, st
             )}
           </div>
 
-          <div className="modes" role="group" aria-label="المظهر">
-            <button type="button" aria-pressed={theme === 'light'} onClick={() => setTheme('light')}>فاتح</button>
-            <button type="button" aria-pressed={theme === 'dark'} onClick={() => setTheme('dark')}>داكن</button>
+          <div className="seg" role="group" aria-label="المظهر">
+            <button type="button" className={theme === 'light' ? 'on' : ''} aria-pressed={theme === 'light'} onClick={() => setTheme('light')}>فاتح</button>
+            <button type="button" className={theme === 'dark' ? 'on' : ''} aria-pressed={theme === 'dark'} onClick={() => setTheme('dark')}>داكن</button>
           </div>
 
-          <div className="vision" ref={menuRef}>
+          <div className="vwrap" ref={menuRef}>
             <button
               type="button"
-              className="vision-open-btn on"
+              className="usr"
               onClick={() => setMenuOpen(v => !v)}
               aria-expanded={menuOpen}
               aria-haspopup="menu"
             >
-              {user?.displayName || 'حساب'}
+              <span className="av" aria-hidden="true">{(user?.displayName || 'ح').trim().charAt(0)}</span>
+              <span className="usr-name">{user?.displayName || 'حساب'}</span>
               <span className="tool-caret"><Caret /></span>
             </button>
 
             {menuOpen && (
-              <div className="leaf" role="menu" aria-label="الحساب" style={{ width: 240 }}>
+              <div className="pop pop-menu" role="menu" aria-label="الحساب">
                 <div className="menu-head">
                   <b>{user?.displayName}</b>
                   {user?.username}
                   {leaseInfo?.expiresAt && (
-                    <span style={{ display: 'block', marginTop: 4 }}>
+                    <span className="menu-lease">
                       الوصول دون اتصال: متبقي {leaseLeft(leaseInfo.expiresAt)}
                     </span>
                   )}
@@ -130,11 +145,9 @@ export default function DeskBar({ saveStatus, onAssistant, onSettingsChanged, st
                 <button type="button" className="menu-item" role="menuitem" onClick={() => { setMenuOpen(false); setShowSettings(true); }}>
                   الإعدادات
                 </button>
-                <button type="button" className="menu-item" role="menuitem" onClick={() => { setMenuOpen(false); logout(); }}>
-                  تبديل الحساب
-                </button>
-                <button type="button" className="menu-item danger" role="menuitem" onClick={() => { setMenuOpen(false); logout(); }}>
-                  تسجيل الخروج
+                <button type="button" className="menu-item" role="menuitem" onClick={() => { setMenuOpen(false); navigate('/projects'); }}>
+                  <BackGlyph />
+                  العودة إلى المشاريع
                 </button>
               </div>
             )}

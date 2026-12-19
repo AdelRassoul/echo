@@ -74,18 +74,20 @@ export default function Editor({ node, content, onChange, onSelectionChange, onE
 
   if (node.type === 'pdf' || node.type === 'png') {
     return (
-      <div className="write-wrap" style={{ paddingBottom: 80 }}>
-        <div className="card" style={{ textAlign: 'center', padding: 34 }}>
-          <div style={{ fontSize: 20, fontWeight: 700, marginBottom: 10 }}>{node.name}</div>
-          {previewUrl ? (
-            node.type === 'png'
-              ? <img src={previewUrl} alt={node.name} style={{ maxWidth: '100%', borderRadius: 8 }} />
-              : <iframe title={node.name} src={previewUrl} style={{ width: '100%', height: '62vh', border: '1px solid var(--rule)', borderRadius: 8 }} />
-          ) : (
-            <p style={{ color: 'var(--ink-faint)', fontSize: 14 }}>
-              اسحب الملف إلى مجلد في هذه الجلسة لعرضه هنا · {node.size || ''}
-            </p>
-          )}
+      <div className="doc">
+        <div className="page">
+          <div className="asset-card">
+            <div className="asset-name">{node.name}</div>
+            {previewUrl ? (
+              node.type === 'png'
+                ? <img src={previewUrl} alt={node.name} className="asset-img" />
+                : <iframe title={node.name} src={previewUrl} className="asset-frame" />
+            ) : (
+              <p className="asset-hint">
+                اسحب الملف إلى مجلد في هذه الجلسة لعرضه هنا · {node.size || ''}
+              </p>
+            )}
+          </div>
         </div>
       </div>
     );
@@ -94,49 +96,54 @@ export default function Editor({ node, content, onChange, onSelectionChange, onE
   const paragraphs = splitParagraphs(content);
 
   return (
-    <div className="write-wrap">
-      <div className="write-head">
-        <h1 className="write-title">{node.name}</h1>
-        <div className="write-views" role="group" aria-label="طريقة العرض">
-          <button type="button" className={`ed-view${view === 'write' ? ' on' : ''}`} onClick={() => setView('write')}>كتابة</button>
-          <button type="button" className={`ed-view${view === 'formatted' ? ' on' : ''}`} onClick={() => setView('formatted')}>عرض منسّق</button>
+    <div className="doc">
+      <div className="hrow">
+        <h2>{node.name}</h2>
+        <div className="seg vm" role="group" aria-label="طريقة العرض">
+          <button type="button" className={view === 'write' ? 'on' : ''} onClick={() => setView('write')}>كتابة</button>
+          <button type="button" className={view === 'formatted' ? 'on' : ''} onClick={() => setView('formatted')}>عرض منسّق</button>
         </div>
       </div>
 
-      {view === 'write' ? (
-        <textarea
-          ref={textareaRef}
-          className="editor-input"
-          value={content}
-          onChange={(e) => onChange(e.target.value)}
-          onSelect={reportSelection}
-          onKeyUp={reportSelection}
-          onClick={reportSelection}
-          placeholder="ابدأ الكتابة هنا..."
-          spellCheck={false}
-          rows={1}
-        />
-      ) : (
-        paragraphs.length === 0
-          ? <p style={{ color: 'var(--ink-faint)', fontSize: 15 }}>لا يوجد نص بعد</p>
-          : paragraphs.map((para, i) => {
-            const c = classifications[i];
-            const isPoem = c?.label === 'قصيدة';
-            return (
-              <div key={i}>
-                <div className="ed-badges">
-                  {c?.label && <ClassifierBadge label={c.label} confidence={c.confidence} certainty={c.certainty} />}
-                  {echoes[i] && (
-                    <button type="button" className="ed-echo" onClick={() => onEchoClick(echoes[i])}>صدى</button>
+      <div className="page">
+        {view === 'write' ? (
+          <textarea
+            ref={textareaRef}
+            className="editor-input"
+            value={content}
+            onChange={(e) => onChange(e.target.value)}
+            onSelect={reportSelection}
+            onKeyUp={reportSelection}
+            onClick={reportSelection}
+            placeholder="ابدأ الكتابة هنا..."
+            spellCheck={false}
+            rows={1}
+          />
+        ) : (
+          paragraphs.length === 0
+            ? <p className="doc-empty">لا يوجد نص بعد</p>
+            : paragraphs.map((para, i) => {
+              const c = classifications[i];
+              const isPoem = c?.label === 'قصيدة';
+              const hasChips = !!c?.label || !!echoes[i];
+              return (
+                <div className="p" key={i}>
+                  <div className={isPoem ? 't ed-poem' : 't'}>
+                    <p className="ed-para">{para}</p>
+                  </div>
+                  {hasChips && (
+                    <div className="chip-slot">
+                      {c?.label && <ClassifierBadge label={c.label} confidence={c.confidence} certainty={c.certainty} />}
+                      {echoes[i] && (
+                        <button type="button" className="ed-echo" onClick={() => onEchoClick(echoes[i])}>صدى</button>
+                      )}
+                    </div>
                   )}
                 </div>
-                <div className={isPoem ? 'ed-poem' : undefined}>
-                  <p className="ed-para">{para}</p>
-                </div>
-              </div>
-            );
-          })
-      )}
+              );
+            })
+        )}
+      </div>
     </div>
   );
 }

@@ -7,6 +7,12 @@ const CaretDown = () => (
   </svg>
 );
 
+const FolderGlyph = () => (
+  <svg viewBox="0 0 24 24" aria-hidden="true">
+    <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
+  </svg>
+);
+
 const ICONS = {
   txt: (
     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -76,7 +82,7 @@ export default function FileTree({
     const children = childrenOf(parentId);
     if (children.length === 0) return null;
     return (
-      <ul className={parentId === null ? 'wlist' : 'wsub'}>
+      <ul className={parentId === null ? 'list' : 'kids'}>
         {children.map(n => {
           const isFolder = n.type === 'folder';
           const isOpen = !collapsed[n.id];
@@ -84,8 +90,8 @@ export default function FileTree({
           return (
             <li key={n.id}>
               <div
-                className={`wrow${selectedId === n.id ? ' sel' : ''}${n.pending ? ' pending' : ''}`}
-                style={{ background: dragOver === n.id ? 'var(--indigo-soft)' : undefined }}
+                className={`ti${selectedId === n.id ? ' on' : ''}${n.pending ? ' pending' : ''}`}
+                style={{ background: dragOver === n.id ? 'var(--soft)' : undefined }}
                 onDragOver={(e) => { if (isFolder) { e.preventDefault(); setDragOver(n.id); } }}
                 onDragLeave={() => setDragOver(null)}
                 onDrop={(e) => {
@@ -102,7 +108,7 @@ export default function FileTree({
                   <span className="wcaret" style={{ visibility: 'hidden' }} aria-hidden="true" />
                 )}
 
-                {!isFolder && <span className="wicon">{ICONS[n.type] || ICONS.txt}</span>}
+                <span className="wicon">{isFolder ? <FolderGlyph /> : (ICONS[n.type] || ICONS.txt)}</span>
 
                 {editingId === n.id ? (
                   <input
@@ -119,14 +125,15 @@ export default function FileTree({
                 ) : (
                   <button
                     type="button"
-                    className={`wname ${isFolder ? 'folder' : 'file'}`}
+                    className={`nm ${isFolder ? 'folder' : 'file'}`}
                     onClick={() => (isFolder ? onToggle(n.id) : onOpenNode(n))}
                   >
                     {n.name}
                   </button>
                 )}
 
-                {isFolder && kids > 0 && <span className="wcount">{toArabicDigits(kids)}</span>}
+                {isFolder && kids > 0 && <span className="n">{toArabicDigits(kids)}</span>}
+                {!isFolder && <span className="bd">{n.type}</span>}
 
                 <button
                   type="button"

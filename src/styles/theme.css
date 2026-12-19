@@ -1,0 +1,90 @@
+/* ============================================================
+   صدى — shared design tokens (monochrome editorial)
+   Both login and project-list screens consume these variables.
+   ============================================================ */
+
+:root {
+  --echo-bg:        #F2F3F1;
+  --echo-ink:       #111214;
+  --echo-muted:     rgba(17, 18, 20, .62);
+  --echo-faint:     rgba(17, 18, 20, .42);
+  --echo-hair:      rgba(17, 18, 20, .18);
+  --echo-hair-soft: rgba(17, 18, 20, .10);
+  --echo-rule:      rgba(17, 18, 20, .30);
+  --echo-tint:      rgba(17, 18, 20, .05);
+  --echo-hover:     rgba(17, 18, 20, .06);
+  --echo-outline:   rgba(17, 18, 20, .55);
+
+  --echo-font-ui:    'IBM Plex Sans Arabic', var(--font-arabic);
+  --echo-font-serif: 'Amiri', var(--font-naskh);
+
+  --echo-radius-btn: 2px;
+  --echo-border-w:   1px;
+}
+
+[data-theme="dark"] {
+  --echo-bg:        #0E0F11;
+  --echo-ink:       #ECECEA;
+  --echo-muted:     rgba(236, 236, 234, .62);
+  --echo-faint:     rgba(236, 236, 234, .42);
+  --echo-hair:      rgba(236, 236, 234, .20);
+  --echo-hair-soft: rgba(236, 236, 234, .10);
+  --echo-rule:      rgba(236, 236, 234, .32);
+  --echo-tint:      rgba(236, 236, 234, .06);
+  --echo-hover:     rgba(236, 236, 234, .07);
+  --echo-outline:   rgba(236, 236, 234, .55);
+}
+
+/* Colour-vision modes re-tune paper temperature and contrast weight */
+[data-vision="deutan"],
+[data-vision="protan"] {
+  --echo-bg:        #F5F1E8;
+  --echo-ink:       #171310;
+  --echo-muted:     rgba(23, 19, 16, .70);
+  --echo-faint:     rgba(23, 19, 16, .50);
+  --echo-hair:      rgba(23, 19, 16, .26);
+  --echo-hair-soft: rgba(23, 19, 16, .14);
+  --echo-rule:      rgba(23, 19, 16, .42);
+  --echo-tint:      rgba(23, 19, 16, .07);
+  --echo-hover:     rgba(23, 19, 16, .08);
+  --echo-outline:   rgba(23, 19, 16, .60);
+  --echo-border-w:  2px;
+}
+[data-theme="dark"][data-vision="deutan"],
+[data-theme="dark"][data-vision="protan"] {
+  --echo-bg:        #14100B;
+  --echo-ink:       #F3ECDF;
+  --echo-muted:     rgba(243, 236, 223, .70);
+  --echo-faint:     rgba(243, 236, 223, .50);
+  --echo-hair:      rgba(243, 236, 223, .26);
+  --echo-hair-soft: rgba(243, 236, 223, .14);
+  --echo-rule:      rgba(243, 236, 223, .42);
+  --echo-tint:      rgba(243, 236, 223, .08);
+  --echo-hover:     rgba(243, 236, 223, .09);
+  --echo-outline:   rgba(243, 236, 223, .60);
+}
+[data-vision="tritan"] {
+  --echo-bg:        #EEF1F4;
+  --echo-ink:       #0C1015;
+  --echo-muted:     rgba(12, 16, 21, .70);
+  --echo-faint:     rgba(12, 16, 21, .50);
+  --echo-hair:      rgba(12, 16, 21, .26);
+  --echo-hair-soft: rgba(12, 16, 21, .14);
+  --echo-rule:      rgba(12, 16, 21, .42);
+  --echo-tint:      rgba(12, 16, 21, .07);
+  --echo-hover:     rgba(12, 16, 21, .08);
+  --echo-outline:   rgba(12, 16, 21, .60);
+  --echo-border-w:  2px;
+}
+[data-theme="dark"][data-vision="tritan"] {
+  --echo-bg:        #0B0E13;
+  --echo-ink:       #E9EDF2;
+  --echo-muted:     rgba(233, 237, 242, .70);
+  --echo-faint:     rgba(233, 237, 242, .50);
+  --echo-hair:      rgba(233, 237, 242, .26);
+  --echo-hair-soft: rgba(233, 237, 242, .14);
+  --echo-rule:      rgba(233, 237, 242, .42);
+  --echo-tint:      rgba(233, 237, 242, .08);
+  --echo-hover:     rgba(233, 237, 242, .09);
+  --echo-outline:   rgba(233, 237, 242, .60);
+}

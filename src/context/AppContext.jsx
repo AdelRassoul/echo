@@ -9,12 +9,19 @@ import {
   getDeviceName,
   getDefaultDeviceName,
   setDeviceName,
+  setDeviceUuid,
   getPlatform,
   readPending
 } from '../api/session';
 import { saveLocalProfile, listLocalProfiles, ensureLocalSeed } from '../api/localApi';
 
 const AppContext = createContext();
+
+/* One renew per token per page load — a duplicate in-flight renew must never
+   race the first one into a 401 that clears a perfectly good session. */
+const renewInFlight = new Set();
+
+const LEGACY_SESSION_KEY = 'echo_session_user';
 
 export const AppProvider = ({ children }) => {
   const [user, setUser] = useState(null);
@@ -24,7 +31,9 @@ export const AppProvider = ({ children }) => {
   const navigate = useNavigate();
 
   const renewSilently = useCallback(async (sess) => {
-    if (!sess?.token) return;
+    if (!sess?.token || sess.offlineOnly) return;
+    if (renewInFlight.has(sess.token)) return;
+    renewInFlight.add(sess.token);
     try {
       const r = await renewLease(sess.token);
       const ms = Date.parse(r.new_expires_at);
@@ -33,24 +42,54 @@ export const AppProvider = ({ children }) => {
       writeSession(next);
       setLeaseInfo({ expiresAt: ms });
     } catch (err) {
-      if (err?.status === 401) {
-        clearSession();
-        setUser(null);
-        setLeaseInfo(null);
+      // Only an authoritative 401 on the token we STILL hold kills the session.
+      if (err?.status === 401 && navigator.onLine) {
+        const current = readSession();
+        if (current?.token === sess.token) {
+          console.warn('[echo] server rejected the lease (401) — clearing session');
+          clearSession();
+          setUser(null);
+          setLeaseInfo(null);
+        }
       }
+    } finally {
+      renewInFlight.delete(sess.token);
     }
   }, []);
 
   useEffect(() => {
-    const sess = readSession();
+    let sess = readSession();
 
-    if (!sess?.token || !sess.expiresAt || sess.expiresAt <= Date.now()) {
-      clearSession();
-      setLoading(false);
-    } else {
+    // Safety net: older builds wrote an orphan key. Adopt it if it is still live.
+    if (!sess || (!sess.token && !sess.offlineOnly)) {
+      try {
+        const legacy = JSON.parse(localStorage.getItem(LEGACY_SESSION_KEY) || 'null');
+        if (legacy && legacy.username && legacy.leaseExpiresAt > Date.now()) {
+          console.warn('[echo] migrating legacy session key:', LEGACY_SESSION_KEY);
+          sess = {
+            token: null,
+            offlineOnly: true,
+            expiresAt: legacy.leaseExpiresAt,
+            username: legacy.username,
+            displayName: legacy.displayName || legacy.username,
+            email: legacy.email || null,
+            deviceUuid: getDeviceUuid(),
+            deviceName: legacy.deviceName || getDeviceName(),
+            platform: legacy.platform || getPlatform()
+          };
+          writeSession(sess);
+        }
+      } catch { /* ignore malformed legacy data */ }
+    }
+
+    const live = !!sess && sess.expiresAt > Date.now() && (!!sess.token || !!sess.offlineOnly);
+
+    console.log('[echo] boot session:', live
+      ? { username: sess.username, expiresAt: sess.expiresAt, offlineOnly: !!sess.offlineOnly }
+      : null);
+
+    if (live) {
       let next = sess;
-
-      // Migrate older sessions that predate device_uuid support.
       if (!next.deviceUuid) {
         next = {
           ...next,
@@ -65,20 +104,26 @@ export const AppProvider = ({ children }) => {
         id: next.username,
         username: next.username,
         displayName: next.displayName,
-        email: next.email,
+        email: next.email || null,
         deviceUuid: next.deviceUuid,
-        deviceName: next.deviceName
+        deviceName: next.deviceName,
+        offlineOnly: !!next.offlineOnly
       });
       setLeaseInfo({ expiresAt: next.expiresAt });
       setLoading(false);
 
       if (navigator.onLine) renewSilently(next);
+    } else {
+      clearSession();
+      setUser(null);
+      setLeaseInfo(null);
+      setLoading(false);
     }
 
     const on = () => {
       setIsOnline(true);
       const s = readSession();
-      if (s?.token && s.expiresAt > Date.now()) renewSilently(s);
+      if (s && s.expiresAt > Date.now()) renewSilently(s);
     };
     const off = () => setIsOnline(false);
 
@@ -91,82 +136,102 @@ export const AppProvider = ({ children }) => {
   }, [renewSilently]);
 
   const login = async ({ username, password, deviceName }) => {
-    const deviceUuid = getDeviceUuid();
-    const platform = getPlatform();
+  const localDeviceUuid = getDeviceUuid();
+  const platform = getPlatform();
 
-    const editedName = String(deviceName || '').trim();
-    const finalName = editedName || getDeviceName() || getDefaultDeviceName();
+  const edited = String(deviceName || '').trim();
+  const fallbackDeviceName = edited || getDeviceName() || getDefaultDeviceName();
 
-    if (editedName) setDeviceName(editedName);
+  if (edited) {
+    setDeviceName(edited);
+  }
 
-    const res = await deviceLogin({
-      username,
-      password,
-      device_uuid: deviceUuid,
-      device_name: finalName,
-      platform
-    });
+  const res = await deviceLogin({
+    username,
+    password,
+    device_uuid: localDeviceUuid,
+    device_name: fallbackDeviceName,
+    platform
+  });
 
-    const ms = Date.parse(res.expires_at);
-    const pending = readPending();
-    const profiles = await listLocalProfiles().catch(() => []);
-    const known = profiles.find(p => p.username === username);
-    const displayName = known?.displayName || (pending?.username === username ? pending.displayName : username);
-    const email = known?.email || (pending?.username === username ? pending.email : null);
+  // Backend is now the source of truth for device identity.
+  // Accept both snake_case and camelCase in case the response shape varies.
+  const backendDeviceUuid =
+    res?.device_uuid ??
+    res?.deviceUuid ??
+    localDeviceUuid;
 
-    const sess = {
-      token: res.token,
-      expiresAt: ms,
-      username,
-      displayName,
-      email,
-      deviceUuid: res.device_uuid || deviceUuid,
-      deviceName: res.device_name || finalName,
-      platform
-    };
+  const backendDeviceName =
+    res?.device_name ??
+    res?.deviceName ??
+    fallbackDeviceName;
 
-    writeSession(sess);
-    await ensureLocalSeed(username, displayName).catch(() => {});
-    saveLocalProfile({
-      cloudUserId: username,
-      username,
-      displayName,
-      leaseToken: res.token,
-      expiresAt: ms
-    }).catch(() => {});
+  // Persist the backend-approved identity immediately.
+  setDeviceUuid(backendDeviceUuid);
+  setDeviceName(backendDeviceName);
 
-    setUser({
-      id: username,
-      username,
-      displayName,
-      email,
-      deviceUuid: sess.deviceUuid,
-      deviceName: sess.deviceName
-    });
-    setLeaseInfo({ expiresAt: ms });
-    navigate('/projects');
+  const ms = Date.parse(res.expires_at);
+
+  const pending = readPending();
+  const profiles = await listLocalProfiles().catch(() => []);
+  const known = profiles.find(p => p.username === username);
+
+  const displayName =
+    known?.displayName ||
+    (pending?.username === username ? pending.displayName : username);
+
+  const email =
+    known?.email ||
+    (pending?.username === username ? pending.email : null);
+
+  const sess = {
+    token: res.token,
+    expiresAt: ms,
+    username,
+    displayName,
+    email,
+    deviceUuid: backendDeviceUuid,
+    deviceName: backendDeviceName,
+    platform
   };
+
+  writeSession(sess);
+
+  await ensureLocalSeed(username, displayName).catch(() => {});
+
+  await saveLocalProfile({
+    cloudUserId: username,
+    username,
+    displayName,
+    leaseToken: res.token,
+    expiresAt: ms
+  }).catch(() => {});
+
+  setUser({
+    id: username,
+    username,
+    displayName,
+    email,
+    deviceUuid: backendDeviceUuid,
+    deviceName: backendDeviceName
+  });
+
+  setLeaseInfo({ expiresAt: ms });
+
+  navigate('/projects');
+};
 
   const register = async (data) => apiRegister(data);
 
   /**
-   * Logout with two modes:
-   * - Normal Sign Out (default): Clears local session only. Lease remains valid for offline access.
-   * - Full Revoke (guestMode=true): Calls /device/revoke to kill the server-side lease, then clears local session.
+   * Normal sign-out keeps the lease alive for offline access.
+   * guestMode revokes the lease server-side first (shared/guest devices).
    */
   const logout = async (guestMode = false) => {
     const sess = readSession();
-    
     if (guestMode && sess?.token) {
-      try {
-        await revokeLease(sess.token);
-      } catch (err) {
-        console.error('[echo] Failed to revoke lease on logout:', err);
-        // Proceed to clear local state even if server call fails, 
-        // ensuring user is logged out locally regardless.
-      }
+      try { await revokeLease(sess.token); } catch { /* local logout still proceeds */ }
     }
-    
     clearSession();
     setUser(null);
     setLeaseInfo(null);
@@ -175,27 +240,33 @@ export const AppProvider = ({ children }) => {
 
   const loginOffline = (profile) => {
     if (!profile.isLeaseValid) throw new Error('انتهى الوصول دون اتصال');
+
+    // Persist the offline session so a refresh keeps you in, not out.
+    writeSession({
+      token: null,
+      offlineOnly: true,
+      expiresAt: profile.leaseExpiresAt,
+      username: profile.username,
+      displayName: profile.displayName,
+      email: profile.email || null,
+      deviceUuid: getDeviceUuid(),
+      deviceName: getDeviceName(),
+      platform: getPlatform()
+    });
+
     setUser({
       id: profile.cloudUserId,
       username: profile.username,
       displayName: profile.displayName,
-      email: profile.email || null
+      email: profile.email || null,
+      offlineOnly: true
     });
     setLeaseInfo({ expiresAt: profile.leaseExpiresAt });
     navigate('/projects');
   };
 
   return (
-    <AppContext.Provider value={{
-      user,
-      leaseInfo,
-      isOnline,
-      loading,
-      login,
-      register,
-      logout,
-      loginOffline
-    }}>
+    <AppContext.Provider value={{ user, leaseInfo, isOnline, loading, login, register, logout, loginOffline }}>
       {children}
     </AppContext.Provider>
   );

@@ -89,16 +89,67 @@ export const listProjects = async (cloudUserId) => {
   return data.projects[cloudUserId] || [];
 };
 
-export const createProject = async (cloudUserId, name) => {
+/**
+ * Creates a project. Optional quote field supported.
+ * @param {string} cloudUserId 
+ * @param {string} name 
+ * @param {string} [quote] - Optional hero quote for this project. Max 120 chars enforced by UI.
+ */
+export const createProject = async (cloudUserId, name, quote = '') => {
   await delay();
   const data = loadLocalData();
-  const newProject = { id: generateId(), name, lastEdited: Date.now() };
+  
+  // Sanitize quote: trim and limit length if provided
+  let cleanQuote = '';
+  if (quote && typeof quote === 'string') {
+    cleanQuote = quote.trim().slice(0, 120);
+  }
+
+  const newProject = { 
+    id: generateId(), 
+    name, 
+    lastEdited: Date.now(),
+    quote: cleanQuote // Stored as string, empty string means no custom quote
+  };
+  
   if (!data.projects[cloudUserId]) data.projects[cloudUserId] = [];
   data.projects[cloudUserId].push(newProject);
   data.nodes[newProject.id] = [];
   data.openTabs[newProject.id] = [];
+  
   saveLocalData(data);
   return newProject;
+};
+
+/**
+ * Updates ONLY the quote of a project without changing lastEdited timestamp.
+ * @param {string} cloudUserId 
+ * @param {string} projectId 
+ * @param {string} newQuote - Empty string removes the quote.
+ */
+export const updateProjectQuote = async (cloudUserId, projectId, newQuote) => {
+  await delay();
+  const data = loadLocalData();
+  
+  const projList = data.projects[cloudUserId];
+  if (!projList) return;
+
+  const projIndex = projList.findIndex(p => p.id === projectId);
+  if (projIndex === -1) return;
+
+  // Sanitize
+  let cleanQuote = '';
+  if (newQuote && typeof newQuote === 'string') {
+    cleanQuote = newQuote.trim().slice(0, 120);
+  }
+
+  // Update quote only, preserve lastEdited
+  projList[projIndex] = {
+    ...projList[projIndex],
+    quote: cleanQuote
+  };
+
+  saveLocalData(data);
 };
 
 // === TREE & CONTENT ===
@@ -494,14 +545,14 @@ export const generateText = async (action, text, snippet = null) => {
   await delay();
   
   const generatedTexts = {
-    'alternative_phrasing': 'في تلك اللحظة، كانت الكلمات تتراقص على شفتيه كالفراشات في فجرٍ بارد، تحمل في طياتها أسراراً لم تُروَ بعد.',
+    'alternative_phrasing': 'في تلك اللحظة، كانت الكلمات تتراقص على شفتيه كالفراشات في فجرٍ بارد، تحمل في طياتها أسرارااً لم تُروَ بعد.',
     'complete_text': snippet 
-      ? `ومع كل خطوة، كانت الذكريات تتدفق كجدولٍ هادئ، يحمل في مياهه صوراً من الماضي البعيد. ${snippet.text}`
-      : 'ومع كل خطوة، كانت الذكريات تتدفق كجدولٍ هادئ، يحمل في مياهه صوراً من الماضي البعيد، وكل همسة تحمل في طياتها حكاية.',
+      ? `ومع كل خطوة، كانت الذكريات تتدفق كجدولٍ هادئ، يحمل في مياهه صورااً من الماضي البعيد. ${snippet.text}`
+      : 'ومع كل خطوة، كانت الذكريات تتدفق كجدولٍ هادئ، يحمل في مياهه صوراا من الماضي البعيد، وكل همسة تحمل في طياتها حكاية.',
     'library_inspiration': snippet
       ? `كما قال الشاعر: "${snippet.text}" - هكذا كانت لحظتنا، مليئة بالحنين والأمل.`
       : 'في تلك اللحظة، شعر بأن الكلمات تعبر عنه أكثر مما يعبر عنها.',
-    'recommend_book': 'بناءً على نصك، أنصحك بقراءة "زقاق المدق" لنجيب محفوظ، حيث ستجد أجواءً مشابهة.'
+    'recommend_book': 'بناءً على نصك، أنصحك بقراءة "زقاق المدق" لنجيب محفوظ، حيث ستجد أجواءاً مشابهة.'
   };
   
   return {
@@ -730,7 +781,8 @@ export const ensureLocalSeed = async (cloudUserId, displayName) => {
   data.projects[cloudUserId] = seedProjects.map(p => {
     const nid = generateId();
     projMap[p.id] = nid;
-    return { ...p, id: nid, lastEdited: Date.now() };
+    // Ensure seeded projects also have the quote field initialized to empty string
+    return { ...p, id: nid, lastEdited: Date.now(), quote: p.quote || '' };
   });
 
   const nodeMap = {};

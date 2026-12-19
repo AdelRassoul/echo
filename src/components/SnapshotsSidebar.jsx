@@ -4,9 +4,12 @@ import { getRelativeTime, toArabicDigits } from '../utils';
 import CompareSnapshots from './CompareSnapshots';
 import ConfirmDialog from './ConfirmDialog';
 
-const ChevRight = () => (
+/* Expanded state: chevron points to the left edge, the direction this column
+   collapses toward in RTL. The collapsed rail in Workspace points right, so the
+   two states are never the same glyph. */
+const ChevLeft = () => (
   <svg width="13" height="13" viewBox="0 0 12 12" fill="none" aria-hidden="true">
-    <path d="M4.5 2.5 L8 6 L4.5 9.5" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+    <path d="M7.5 2.5 L4 6 L7.5 9.5" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
   </svg>
 );
 
@@ -92,28 +95,28 @@ export default function SnapshotsSidebar({ nodeId, currentContent, refreshKey, o
       <div className="side-head">
         <span className="side-title">اللقطات</span>
         <span className="side-actions">
-          <button type="button" className="side-link" disabled={!nodeId} onClick={addSnapshot} style={{ opacity: nodeId ? 1 : .5 }}>
+          <button type="button" className="side-link" disabled={!nodeId} onClick={addSnapshot}>
             + إضافة
           </button>
           {onCollapse && (
             <button type="button" className="side-collapse" onClick={onCollapse} aria-label="طي عمود اللقطات" title="طي">
-              <ChevRight />
+              <ChevLeft />
             </button>
           )}
         </span>
       </div>
 
-      {error && <div className="warning" role="alert" style={{ marginBottom: 12 }}>{error}</div>}
+      {error && <div className="warning snap-warn" role="alert">{error}</div>}
 
       {!nodeId ? (
         <p className="snap-empty">اختر ملفًا لعرض لقطاته</p>
       ) : loading ? (
-        <div style={{ textAlign: 'center', padding: '24px 0' }}><span className="loading-spinner" /></div>
+        <div className="snap-loading"><span className="loading-spinner" /></div>
       ) : snapshots.length === 0 ? (
         <p className="snap-empty">لا توجد لقطات بعد</p>
       ) : (
         snapshots.map(s => (
-          <div key={s.id} className="card snap-card">
+          <div key={s.id} className="snap-card">
             <div className="snap-top">
               {renamingId === s.id ? (
                 <input
@@ -130,7 +133,7 @@ export default function SnapshotsSidebar({ nodeId, currentContent, refreshKey, o
               ) : (
                 <span className="snap-name">{s.name}</span>
               )}
-              <span className={s.isAuto ? 'badge badge-muted' : 'badge badge-amber'} style={{ fontSize: 11, flex: 'none' }}>
+              <span className={s.isAuto ? 'tag' : 'tag n'}>
                 {s.isAuto ? 'تلقائية' : 'جديدة'}
               </span>
             </div>

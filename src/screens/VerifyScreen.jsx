@@ -8,15 +8,14 @@ import { toArabicDigits } from '../utils';
 import '../styles/login.css';
 
 const ECHO_LINE = 'ما تكتبه اليوم يبقى صدًا للغد';
-const ECHO_SIZES = [72, 58, 46];
-const ECHO_OPACITY = [1, 0.35, 0.07];
-const ECHO_BLUR = [0, 1.5, 3];
 const CODE_TTL = 600;
 
 const clock = (secs) => {
   const m = Math.floor(secs / 60), s = secs % 60;
   return `${toArabicDigits(String(m).padStart(2, '0'))}:${toArabicDigits(String(s).padStart(2, '0'))}`;
 };
+
+const press = (fn) => (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fn(); } };
 
 export default function VerifyScreen() {
   const navigate = useNavigate();
@@ -38,6 +37,12 @@ export default function VerifyScreen() {
   const [leafOpen, setLeafOpen] = useState(false);
 
   const visionRef = useRef(null);
+
+  useEffect(() => {
+    const el = document.documentElement;
+    el.classList.add('echo-auth-route');
+    return () => el.classList.remove('echo-auth-route');
+  }, []);
 
   useEffect(() => {
     if (!email) navigate('/', { replace: true });
@@ -103,78 +108,64 @@ export default function VerifyScreen() {
     }
   };
 
+  const backToRegister = () => navigate('/', { state: { mode: 'register' } });
   const current = VISIONS.find(v => v.id === vision) || VISIONS[0];
 
   return (
-    <div className="lg-room">
+    <div className="auth echo-themed" data-theme={theme} data-vision={vision}>
       <div className="bar">
-        <div className="bar-start">
-          <span className={`wire${isOnline ? '' : ' off'}`} role="status">
-            <i aria-hidden="true" /><span>{isOnline ? 'متصل' : 'غير متصل'}</span>
-          </span>
-        </div>
-
-        <div className="bar-end">
-          <div className="vision" ref={visionRef}>
-            <button
-              type="button"
-              className={`vision-open-btn${vision !== 'none' ? ' on' : ''}`}
-              onClick={() => setLeafOpen(v => !v)}
-              aria-expanded={leafOpen}
-              aria-haspopup="dialog"
-            >
+        <span className="st"><i className="dot" />{isOnline ? 'متصل' : 'غير متصل'}</span>
+        <div className="ctl">
+          <span className="vwrap" ref={visionRef}>
+            <button type="button" className={`st${vision !== 'none' ? ' on' : ''}`} onClick={() => setLeafOpen(v => !v)} aria-expanded={leafOpen} aria-haspopup="dialog">
               {vision === 'none' ? 'ملاءمة الألوان' : current.label}
             </button>
-
             {leafOpen && (
               <div className="leaf" role="dialog" aria-label="ملاءمة الألوان">
                 <h4>ملاءمة الألوان</h4>
                 <p>يُطبَّق فوق المظهر الفاتح أو الداكن، ويُحفظ على هذا المتصفح.</p>
                 {VISIONS.map(v => (
                   <label key={v.id}>
-                    <input type="radio" name="vision-verify" value={v.id} checked={vision === v.id} onChange={() => setVision(v.id)} />
-                    <span>{v.label}<span className="lat">{v.hint}</span></span>
-                    <span className="chips" aria-hidden="true">{v.swatch.map(c => <i key={c} style={{ background: c }} />)}</span>
+                    <input type="radio" name="auth-vision-v" checked={vision === v.id} onChange={() => setVision(v.id)} />
+                    <span>{v.label}<small>{v.hint}</small></span>
+                    <span className="sw" aria-hidden="true">{v.swatch.map(c => <i key={c} style={{ background: c }} />)}</span>
                   </label>
                 ))}
               </div>
             )}
-          </div>
-
-          <div className="modes" role="group" aria-label="المظهر">
-            <button type="button" aria-pressed={theme === 'light'} onClick={() => setTheme('light')}>فاتح</button>
-            <button type="button" aria-pressed={theme === 'dark'} onClick={() => setTheme('dark')}>داكن</button>
+          </span>
+          <div className="seg">
+            <button type="button" className={theme === 'dark' ? 'on' : ''} onClick={() => setTheme('dark')}>داكن</button>
+            <button type="button" className={theme === 'light' ? 'on' : ''} onClick={() => setTheme('light')}>فاتح</button>
           </div>
         </div>
       </div>
 
-      <div className="lg-split">
-        <section className="lg-formcol">
-          <div className="lg-inner">
-            <div className="lg-word">صدى</div>
+      <div className="split">
+        <div className="formside">
+          <div className="form">
+            <div className="mark">صدى</div>
+            <h1>تحقق من بريدك</h1>
+            <div className="sub">
+              أرسلنا رمزًا من {toArabicDigits(6)} أرقام إلى{' '}
+              <span dir="ltr" style={{ unicodeBidi: 'embed' }}>{email}</span>.
+              {' '}الرمز صالح لمدة {toArabicDigits(10)} دقائق.
+            </div>
 
-            <div className="lg-form">
-              <h1 className="lg-title">تحقق من بريدك</h1>
-              <p className="lg-sub">
-                أرسلنا رمزًا من {toArabicDigits(6)} أرقام إلى{' '}
-                <span dir="ltr" style={{ unicodeBidi: 'embed' }}>{email}</span>.
-                {' '}الرمز صالح لمدة {toArabicDigits(10)} دقائق.
-              </p>
+            {info && !error && <div className="msg" role="status">{info}</div>}
+            {error && <div className="msg err" role="alert">{error}</div>}
 
-              {info && !error && <div className="lg-alert ok" role="status">{info}</div>}
-              {error && <div className="lg-alert" role="alert">{error}</div>}
-
-              <form onSubmit={submit} noValidate>
-                <div className="lg-fieldrow">
-                  <div className="lg-labrow">
-                    <label className="lg-label" htmlFor="verify-code">رمز التحقق</label>
-                    <span className={`lg-count${ttl === 0 ? ' bad' : ''}`}>
-                      {ttl === 0 ? 'انتهت صلاحية الرمز' : `صالح لمدة ${clock(ttl)}`}
-                    </span>
-                  </div>
+            <form onSubmit={submit} noValidate>
+              <div className="f">
+                <div className="row">
+                  <label htmlFor="verify-code">رمز التحقق</label>
+                  <span className={`timer${ttl === 0 ? ' bad' : ''}`}>
+                    {ttl === 0 ? 'انتهت صلاحية الرمز' : `صالح لمدة ${clock(ttl)}`}
+                  </span>
+                </div>
+                <div className="in code">
                   <input
                     id="verify-code"
-                    className="lg-input lg-code"
                     type="text"
                     inputMode="numeric"
                     pattern="[0-9]*"
@@ -187,45 +178,34 @@ export default function VerifyScreen() {
                     autoComplete="one-time-code"
                     spellCheck={false}
                   />
-                  <div className="lg-note">لم يصلك الرمز؟ تفقّد مجلد الرسائل غير المرغوبة.</div>
                 </div>
+                <div className="hint">لم يصلك الرمز؟ تفقّد مجلد الرسائل غير المرغوبة.</div>
+              </div>
 
-                <button className="lg-go" type="submit" disabled={busy || ttl === 0 || code.length !== 6}>
-                  {busy ? <><span className="loading-spinner" />جارٍ التحقق</> : 'تحقق'}
-                </button>
-                {(busy || resending) && slow && <p className="lg-note">قد يستغرق أول طلب حتى دقيقة بينما يستيقظ الخادم…</p>}
-              </form>
-
-              <div className="lg-or">أو</div>
-              <button className="lg-quietlink" type="button" onClick={resend} disabled={cooldown > 0 || resending}>
-                {resending ? 'جارٍ الإرسال…' : cooldown > 0 ? `إعادة الإرسال (${toArabicDigits(cooldown)} ث)` : 'إعادة إرسال الرمز'}
-                <span className="lg-arrow" aria-hidden="true">←</span>
+              <button className="go" type="submit" disabled={busy || ttl === 0 || code.length !== 6}>
+                {busy ? 'جارٍ التحقق…' : 'تحقق'}
               </button>
+            </form>
 
-              <p className="lg-alt">
-                أدخلت البريد الخطأ؟ <button className="lg-link" onClick={() => navigate('/', { state: { mode: 'register' } })}>العودة للتسجيل</button>
-              </p>
+            <div className="reg">
+              أدخلت البريد الخطأ؟{' '}
+              <u role="button" tabIndex={0} onClick={backToRegister} onKeyDown={press(backToRegister)}>العودة للتسجيل</u>
             </div>
-          </div>
-        </section>
 
-        <aside className="lg-field" aria-hidden="true">
-          {ECHO_SIZES.map((size, i) => (
-            <span
-              key={i}
-              className="lg-line"
-              style={{
-                '--s': `${size}px`,
-                '--o': ECHO_OPACITY[i],
-                '--b': `${ECHO_BLUR[i]}px`,
-                '--d': `${i * 120}ms`,
-                '--i': i
-              }}
-            >
-              {ECHO_LINE}
-            </span>
-          ))}
-        </aside>
+            <div className="or"><i />أو<i /></div>
+            <button type="button" className="off" onClick={resend} disabled={cooldown > 0 || resending}>
+              {resending ? 'جارٍ الإرسال…' : cooldown > 0 ? `إعادة الإرسال (${toArabicDigits(cooldown)} ث)` : 'إعادة إرسال الرمز'}
+            </button>
+
+            {(busy || resending) && slow && <div className="slow">قد يستغرق أول طلب حتى دقيقة بينما يستيقظ الخادم…</div>}
+          </div>
+        </div>
+
+        <div className="quote" aria-hidden="true">
+          <p>{ECHO_LINE}</p>
+          <p>{ECHO_LINE}</p>
+          <p>{ECHO_LINE}</p>
+        </div>
       </div>
     </div>
   );
