@@ -14,6 +14,7 @@ import {
   readPending
 } from '../api/session';
 import { saveLocalProfile, listLocalProfiles, ensureLocalSeed } from '../api/localApi';
+import { linkLocalUser, readHelperLink, toCloudUserId, arabicForCode } from '../api/helper';
 
 const AppContext = createContext();
 
@@ -28,6 +29,8 @@ export const AppProvider = ({ children }) => {
   const [leaseInfo, setLeaseInfo] = useState(null);
   const [isOnline, setIsOnline] = useState(navigator.onLine);
   const [loading, setLoading] = useState(true);
+  const [localUserId, setLocalUserId] = useState(null);
+  const [helperLinkError, setHelperLinkError] = useState('');
   const navigate = useNavigate();
 
   const renewSilently = useCallback(async (sess) => {
@@ -100,6 +103,8 @@ export const AppProvider = ({ children }) => {
         writeSession(next);
       }
 
+      setLocalUserId(next.localUserId ?? readHelperLink(next.username)?.localUserId ?? null);
+
       setUser({
         id: next.username,
         username: next.username,
@@ -117,6 +122,7 @@ export const AppProvider = ({ children }) => {
       clearSession();
       setUser(null);
       setLeaseInfo(null);
+      setLocalUserId(null);
       setLoading(false);
     }
 
@@ -184,6 +190,24 @@ export const AppProvider = ({ children }) => {
     known?.email ||
     (pending?.username === username ? pending.email : null);
 
+  // The numeric cloud primary key is the only link between the two databases.
+  const cloudUserId = toCloudUserId(res.user_id);
+  let linkedLocalUserId = null;
+
+  if (cloudUserId !== null) {
+    try {
+      const localUser = await linkLocalUser({ cloudUserId, username, displayName });
+      linkedLocalUserId = localUser?.user_id ?? null;
+      setHelperLinkError('');
+    } catch (err) {
+      setHelperLinkError(err?.message || arabicForCode('helper_network'));
+    }
+  } else {
+    setHelperLinkError(arabicForCode('helper_no_cloud_id'));
+  }
+
+  setLocalUserId(linkedLocalUserId);
+
   const sess = {
     token: res.token,
     expiresAt: ms,
@@ -192,7 +216,9 @@ export const AppProvider = ({ children }) => {
     email,
     deviceUuid: backendDeviceUuid,
     deviceName: backendDeviceName,
-    platform
+    platform,
+    cloudUserId,
+    localUserId: linkedLocalUserId
   };
 
   writeSession(sess);
@@ -235,11 +261,34 @@ export const AppProvider = ({ children }) => {
     clearSession();
     setUser(null);
     setLeaseInfo(null);
+    setLocalUserId(null);
+    setHelperLinkError('');
     navigate('/');
   };
 
-  const loginOffline = (profile) => {
+  const loginOffline = async (profile) => {
     if (!profile.isLeaseValid) throw new Error('انتهى الوصول دون اتصال');
+
+    const cached = readHelperLink(profile.username);
+    let linkedLocalUserId = cached?.localUserId ?? null;
+
+    if (cached) {
+      try {
+        const localUser = await linkLocalUser({
+          cloudUserId: cached.cloudUserId,
+          username: profile.username,
+          displayName: profile.displayName
+        });
+        linkedLocalUserId = localUser?.user_id ?? linkedLocalUserId;
+        setHelperLinkError('');
+      } catch (err) {
+        setHelperLinkError(err?.message || arabicForCode('helper_network'));
+      }
+    } else {
+      setHelperLinkError(arabicForCode('helper_no_cloud_id'));
+    }
+
+    setLocalUserId(linkedLocalUserId);
 
     // Persist the offline session so a refresh keeps you in, not out.
     writeSession({
@@ -251,7 +300,9 @@ export const AppProvider = ({ children }) => {
       email: profile.email || null,
       deviceUuid: getDeviceUuid(),
       deviceName: getDeviceName(),
-      platform: getPlatform()
+      platform: getPlatform(),
+      cloudUserId: cached?.cloudUserId ?? null,
+      localUserId: linkedLocalUserId
     });
 
     setUser({
@@ -266,7 +317,7 @@ export const AppProvider = ({ children }) => {
   };
 
   return (
-    <AppContext.Provider value={{ user, leaseInfo, isOnline, loading, login, register, logout, loginOffline }}>
+    <AppContext.Provider value={{ user, leaseInfo, isOnline, loading, localUserId, helperLinkError, login, register, logout, loginOffline }}>
       {children}
     </AppContext.Provider>
   );

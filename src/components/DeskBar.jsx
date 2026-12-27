@@ -4,6 +4,7 @@ import { useApp } from '../context/AppContext';
 import { useTheme, VISIONS } from '../theme';
 import { toArabicDigits } from '../utils';
 import SettingsDialog from './SettingsDialog';
+import { HelperConnectButton } from './HelperGate';
 
 const leaseLeft = (ts) => {
   const diff = ts - Date.now();
@@ -82,6 +83,8 @@ export default function DeskBar({ saveStatus, onAssistant, onSettingsChanged, st
 
         <div className="ctl">
           {endExtra}
+
+          <HelperConnectButton className="st st-btn" />
 
           {onAssistant && (
             <button type="button" className="st st-btn" onClick={onAssistant}>المساعد</button>

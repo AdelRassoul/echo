@@ -1,10 +1,10 @@
 import { useState, useEffect, useRef } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import {
-  getTree, getOpenTabs, openTab, closeTab, setActiveTab,
-  getNode, saveNodeContent, createNode, deleteNode, renameNode,
-  attachFileToNode, siblingNames, listProjects
-} from '../api';
+import { getTree, getNode, createNode, deleteNode, renameNode, attachFileToNode, siblingNames, saveNodeContent, uploadNodeFile, fetchNodeFile } from '../api/nodes';
+import { createSnapshot } from '../api/snapshots';
+import { getOpenTabs, openTab, closeTab, setActiveTab } from '../api/tabs';
+import { listProjects } from '../api/projects';
+import { splitParagraphs } from '../utils';
 import { useApp } from '../context/AppContext';
 import { loadFontPrefs } from '../fonts';
 import DeskBar from '../components/DeskBar';
@@ -17,6 +17,7 @@ import AssistantPanel from '../components/AssistantPanel';
 import ProjectAnalysis from '../components/ProjectAnalysis';
 import EchoDialog from '../components/EchoDialog';
 import ConfirmDialog from '../components/ConfirmDialog';
+import HelperGate from '../components/HelperGate';
 import '../styles/workspace.css';
 
 const PANES_KEY = 'echo_panes';
@@ -74,6 +75,12 @@ export default function Workspace() {
   const activeRef = useRef(null);
   activeRef.current = activeId;
 
+  /* Blob URLs are owned here and released on unmount. */
+  useEffect(() => () => {
+    Object.values(previewUrls.current).forEach(u => { try { URL.revokeObjectURL(u); } catch { /* ignore */ } });
+    previewUrls.current = {};
+  }, []);
+
   const setPane = (key, value) => {
     setPanes(prev => {
       const next = { ...prev, [key]: value };
@@ -92,7 +99,7 @@ export default function Workspace() {
         ]);
         if (!alive) return;
         setTree(nodes);
-        setProjectName(projects.find(p => p.id === projectId)?.name || '');
+        setProjectName(projects.find(p => String(p.id) === String(projectId))?.name || '');
         const col = {};
         nodes.forEach(n => { if (n.type === 'folder') col[n.id] = n.isExpanded === false; });
         setCollapsed(col);
@@ -120,6 +127,14 @@ export default function Workspace() {
       setContent(text);
     }
     setSelection({ text: '', paragraphIndex: null });
+
+    /* Stored pdf/png: fetch the bytes over loopback and view them as a blob. */
+    if ((n?.type === 'pdf' || n?.type === 'png') && n?.hasFile && !previewUrls.current[id]) {
+      try {
+        previewUrls.current[id] = await fetchNodeFile(id);
+        if (activeRef.current === id) setNode(prev => (prev ? { ...prev } : prev));
+      } catch { /* the viewer keeps its hint */ }
+    }
   };
 
   const openNode = async (n) => {
@@ -151,10 +166,20 @@ export default function Workspace() {
 
   const flushSave = async (value) => {
     if (!activeRef.current) return;
+    const id = activeRef.current;
     try {
-      await saveNodeContent(projectId, activeRef.current, value);
+      await saveNodeContent(projectId, id, value);
       setSaveStatus('saved');
-    } catch { setSaveStatus('idle'); setError('تعذّر الحفظ'); }
+    } catch (err) {
+      setSaveStatus('idle');
+      if (err?.code === 'stale_write' && typeof err?.freshContent === 'string') {
+        cache.current.set(id, err.freshContent);
+        if (activeRef.current === id) setContent(err.freshContent);
+        setBanner(err.message);
+      } else {
+        setError(err?.message || 'تعذّر الحفظ');
+      }
+    }
   };
 
   const handleChange = (value) => {
@@ -219,6 +244,10 @@ export default function Workspace() {
         const ids = subtreeIds(n.id);
         setTree(prev => prev.filter(x => !ids.includes(x.id)));
         setTabIds(prev => prev.filter(id => !ids.includes(id)));
+        ids.forEach(id => {
+          const u = previewUrls.current[id];
+          if (u) { try { URL.revokeObjectURL(u); } catch { /* ignore */ } delete previewUrls.current[id]; }
+        });
         if (ids.includes(activeRef.current)) { setActiveId(null); setNode(null); setContent(''); }
         try { await deleteNode(projectId, n.id); }
         catch { setTree(await getTree(projectId)); setError('تعذّر الحذف'); }
@@ -242,23 +271,52 @@ export default function Workspace() {
           name: f.name.replace(/\.[^.]+$/, ''), type: ext,
           size: `${(f.size / 1024 / 1024).toFixed(1)} MB`
         });
-        previewUrls.current[created.id] = URL.createObjectURL(f);
         setTree(prev => [...prev, created]);
         setCollapsed(prev => ({ ...prev, [parentId]: false }));
-      } catch (err) { setError(err.message); }
+
+        try {
+          await uploadNodeFile(created.id, f);
+          previewUrls.current[created.id] = await fetchNodeFile(created.id);
+          setTree(prev => prev.map(n => (n.id === created.id ? { ...n, hasFile: true } : n)));
+          if (activeRef.current === created.id) setNode(prev => (prev ? { ...prev, hasFile: true } : prev));
+        } catch (err) {
+          setError(err?.message || 'تعذّر رفع الملف');
+        }
+      } catch (err) { setError(err?.message || 'تعذّر إضافة الملف'); }
     }
   };
 
-  const handleAccepted = (newContent) => {
-    setContent(newContent);
-    if (activeRef.current) cache.current.set(activeRef.current, newContent);
+  /* Snapshot first, then splice, then save. Nothing is applied without a
+     rollback point on the helper. */
+  const handleAccepted = async (acceptedText, meta = {}) => {
+    const id = activeRef.current;
+    if (!id) return;
+
+    try {
+      await createSnapshot(id, 'قبل الإضافة', true, 'auto_before_ai', content);
+    } catch (err) {
+      setError(err?.message || 'تعذّر إنشاء اللقطة');
+      return;
+    }
+
+    const paragraphs = splitParagraphs(content);
+    const at = meta.paragraphIndex === null || meta.paragraphIndex === undefined
+      ? paragraphs.length
+      : meta.paragraphIndex + 1;
+    paragraphs.splice(at, 0, acceptedText);
+    const next = paragraphs.filter(p => p !== '').join('\n\n');
+
+    setContent(next);
+    cache.current.set(id, next);
     setBanner('تمت الإضافة بعد إنشاء لقطة «قبل الإضافة» تلقائيًا');
     setSnapshotKey(k => k + 1);
-    setSaveStatus('saved');
+    await flushSave(next);
   };
 
   const handleRestored = (name) => {
-    loadNode(activeRef.current);
+    const id = activeRef.current;
+    if (id) cache.current.delete(id);
+    loadNode(id);
     setBanner(`تم الاسترجاع إلى «${name}»`);
     setSnapshotKey(k => k + 1);
   };
@@ -288,104 +346,106 @@ export default function Workspace() {
         }
       />
 
-      <div className="ws-body">
-        <aside className={`side side-start${panes.tree ? '' : ' closed'}`} aria-label="ملفات المشروع">
-          {panes.tree ? (
-            <div className="side-inner">
-              <div className="side-head">
-                <span className="side-title">الملفات</span>
-                <span className="side-actions">
-                  <button type="button" className="side-link" onClick={() => openDialog(null)}>+ جديد</button>
-                  <button type="button" className="side-collapse" onClick={() => setPane('tree', false)} aria-label="طي عمود الملفات" title="طي">
-                    <ChevRight />
+      <HelperGate>
+        <div className="ws-body">
+          <aside className={`side side-start${panes.tree ? '' : ' closed'}`} aria-label="ملفات المشروع">
+            {panes.tree ? (
+              <div className="side-inner">
+                <div className="side-head">
+                  <span className="side-title">الملفات</span>
+                  <span className="side-actions">
+                    <button type="button" className="side-link" onClick={() => openDialog(null)}>+ جديد</button>
+                    <button type="button" className="side-collapse" onClick={() => setPane('tree', false)} aria-label="طي عمود الملفات" title="طي">
+                      <ChevRight />
+                    </button>
+                  </span>
+                </div>
+
+                <FileTree
+                  tree={tree}
+                  selectedId={activeId}
+                  collapsed={collapsed}
+                  onToggle={toggleFolder}
+                  onOpenNode={openNode}
+                  onCreateRequest={openDialog}
+                  onDeleteNode={handleDelete}
+                  onRenameNode={handleRename}
+                  onDropFiles={handleDropFiles}
+                />
+
+                <div className="side-foot">
+                  <button type="button" className="side-link" style={{ color: 'var(--ink-soft)', textAlign: 'start' }} onClick={() => setShowAnalysis(v => !v)}>
+                    {showAnalysis ? 'إخفاء تحليل المشروع' : 'تحليل المشروع'}
                   </button>
-                </span>
+                  {showAnalysis && <ProjectAnalysis projectId={projectId} />}
+                </div>
               </div>
-
-              <FileTree
-                tree={tree}
-                selectedId={activeId}
-                collapsed={collapsed}
-                onToggle={toggleFolder}
-                onOpenNode={openNode}
-                onCreateRequest={openDialog}
-                onDeleteNode={handleDelete}
-                onRenameNode={handleRename}
-                onDropFiles={handleDropFiles}
-              />
-
-              <div className="side-foot">
-                <button type="button" className="side-link" style={{ color: 'var(--ink-soft)', textAlign: 'start' }} onClick={() => setShowAnalysis(v => !v)}>
-                  {showAnalysis ? 'إخفاء تحليل المشروع' : 'تحليل المشروع'}
+            ) : (
+              <div className="side-rail">
+                <button type="button" className="rail-btn" onClick={() => setPane('tree', true)} aria-label="فتح عمود الملفات" title="الملفات">
+                  <ChevLeft />
                 </button>
-                {showAnalysis && <ProjectAnalysis projectId={projectId} />}
+                <span className="rail-label">الملفات</span>
               </div>
-            </div>
-          ) : (
-            <div className="side-rail">
-              <button type="button" className="rail-btn" onClick={() => setPane('tree', true)} aria-label="فتح عمود الملفات" title="الملفات">
-                <ChevLeft />
-              </button>
-              <span className="rail-label">الملفات</span>
-            </div>
-          )}
-        </aside>
+            )}
+          </aside>
 
-        <main className="center">
-          {banner && (
-            <div className="page-banner sheet-banner" role="status">
-              <span>{banner}</span>
-              <button type="button" onClick={() => setBanner('')} aria-label="إغلاق">×</button>
-            </div>
-          )}
-          {error && (
-            <div className="warning sheet-banner" role="alert">
-              {error}
-              <button type="button" onClick={() => setError('')} style={{ marginInlineStart: 'auto', color: 'inherit' }}>×</button>
-            </div>
-          )}
+          <main className="center">
+            {banner && (
+              <div className="page-banner sheet-banner" role="status">
+                <span>{banner}</span>
+                <button type="button" onClick={() => setBanner('')} aria-label="إغلاق">×</button>
+              </div>
+            )}
+            {error && (
+              <div className="warning sheet-banner" role="alert">
+                {error}
+                <button type="button" onClick={() => setError('')} style={{ marginInlineStart: 'auto', color: 'inherit' }}>×</button>
+              </div>
+            )}
 
-          <TabsBar
-            tabs={tabs}
-            activeId={activeId}
-            onSelect={(id) => { const n = tree.find(x => x.id === id); if (n) openNode(n); }}
-            onClose={closeTabHere}
-          />
+            <TabsBar
+              tabs={tabs}
+              activeId={activeId}
+              onSelect={(id) => { const n = tree.find(x => x.id === id); if (n) openNode(n); }}
+              onClose={closeTabHere}
+            />
 
-          <Editor
-            node={node}
-            content={content}
-            onChange={handleChange}
-            onSelectionChange={setSelection}
-            onEchoClick={setEchoSnippet}
-            previewUrl={node ? previewUrls.current[node.id] : null}
-            onOpenFiles={() => setPane('tree', true)}
-          />
+            <Editor
+              node={node}
+              content={content}
+              onChange={handleChange}
+              onSelectionChange={setSelection}
+              onEchoClick={setEchoSnippet}
+              previewUrl={node ? previewUrls.current[node.id] : null}
+              onOpenFiles={() => setPane('tree', true)}
+            />
 
-          <div className="sheet-foot">صدى · يُحفظ نصك تلقائيًا على هذا الجهاز</div>
-        </main>
+            <div className="sheet-foot">صدى · يُحفظ نصك تلقائيًا على هذا الجهاز</div>
+          </main>
 
-        <aside className={`side side-end${panes.snap ? '' : ' closed'}`} aria-label="لقطات الملف">
-          {panes.snap ? (
-            <div className="side-inner">
-              <SnapshotsSidebar
-                nodeId={activeId}
-                currentContent={content}
-                refreshKey={snapshotKey}
-                onRestored={handleRestored}
-                onCollapse={() => setPane('snap', false)}
-              />
-            </div>
-          ) : (
-            <div className="side-rail">
-              <button type="button" className="rail-btn" onClick={() => setPane('snap', true)} aria-label="فتح عمود اللقطات" title="اللقطات">
-                <ChevRight />
-              </button>
-              <span className="rail-label">اللقطات</span>
-            </div>
-          )}
-        </aside>
-      </div>
+          <aside className={`side side-end${panes.snap ? '' : ' closed'}`} aria-label="لقطات الملف">
+            {panes.snap ? (
+              <div className="side-inner">
+                <SnapshotsSidebar
+                  nodeId={activeId}
+                  currentContent={content}
+                  refreshKey={snapshotKey}
+                  onRestored={handleRestored}
+                  onCollapse={() => setPane('snap', false)}
+                />
+              </div>
+            ) : (
+              <div className="side-rail">
+                <button type="button" className="rail-btn" onClick={() => setPane('snap', true)} aria-label="فتح عمود اللقطات" title="اللقطات">
+                  <ChevRight />
+                </button>
+                <span className="rail-label">اللقطات</span>
+              </div>
+            )}
+          </aside>
+        </div>
+      </HelperGate>
 
       {dialogParent !== undefined && (
         <NewFileDialog
@@ -419,4 +479,3 @@ export default function Workspace() {
     </div>
   );
 }
-

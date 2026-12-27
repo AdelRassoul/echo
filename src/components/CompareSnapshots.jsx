@@ -1,6 +1,10 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
+import { getSnapshot, compareSnapshots } from '../api/snapshots';
 
-export default function CompareSnapshots({ snapshot, currentContent, onClose }) {
+export default function CompareSnapshots({ nodeId, snapshot, currentContent, onClose }) {
+  const [snapshotText, setSnapshotText] = useState(snapshot.content ?? null);
+  const [parts, setParts] = useState(null);
+
   useEffect(() => {
     const key = (e) => { if (e.key === 'Escape') onClose(); };
     document.addEventListener('keydown', key);
@@ -9,7 +13,34 @@ export default function CompareSnapshots({ snapshot, currentContent, onClose }) 
     return () => { document.removeEventListener('keydown', key); document.body.style.overflow = prev; };
   }, [onClose]);
 
-  // Simple side-by-side view
+  useEffect(() => {
+    let alive = true;
+    (async () => {
+      try {
+        const [full, diff] = await Promise.all([
+          snapshot.content === undefined ? getSnapshot(nodeId, snapshot.id) : Promise.resolve(null),
+          compareSnapshots(nodeId, snapshot.id, 'current')
+        ]);
+        if (!alive) return;
+        if (full) setSnapshotText(full.content);
+        setParts(diff.parts);
+      } catch { /* plain side-by-side text stays as the fallback */ }
+    })();
+    return () => { alive = false; };
+  }, [nodeId, snapshot.id, snapshot.content]);
+
+  const renderSide = (keep) => {
+    if (!parts || parts.length === 0) return null;
+    return parts.map((p, i) => {
+      if (p.type === 'equal') return <span key={i}>{p.text}</span>;
+      if (p.type !== keep) return null;
+      return <span key={i} className={keep === 'delete' ? 'cmp-del' : 'cmp-ins'}>{p.text}</span>;
+    });
+  };
+
+  const leftParts = renderSide('delete');
+  const rightParts = renderSide('insert');
+
   return (
     <div className="compare-scrim" onClick={onClose}>
       <div className="compare-box" onClick={(e) => e.stopPropagation()}>
@@ -20,11 +51,11 @@ export default function CompareSnapshots({ snapshot, currentContent, onClose }) 
         <div className="compare-body">
           <div className="compare-col">
             <div className="compare-col-head">اللقطة</div>
-            <div className="compare-text">{snapshot.content || '(فارغ)'}</div>
+            <div className="compare-text">{leftParts || snapshotText || '(فارغ)'}</div>
           </div>
           <div className="compare-col">
             <div className="compare-col-head">الحالي</div>
-            <div className="compare-text">{currentContent || '(فارغ)'}</div>
+            <div className="compare-text">{rightParts || currentContent || '(فارغ)'}</div>
           </div>
         </div>
       </div>

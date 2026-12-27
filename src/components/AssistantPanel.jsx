@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useApp } from '../context/AppContext';
-import { listAssistantActions, findSimilarSnippets, generateText, recommendBooks, findWebSnippet, acceptSuggestion, dismissSuggestion, markSuggestionRegenerated } from '../api';
+import { listAssistantActions, findSimilarSnippets, generateText, recommendBooks, findWebSnippet, dismissSuggestion, markSuggestionRegenerated } from '../api';
 import SnippetCard from './SnippetCard';
 import BookRecommendation from './BookRecommendation';
 
@@ -65,18 +65,17 @@ const AssistantPanel = ({ nodeId, currentText, paragraphIndex, onAccepted, onClo
     finally { setLoading(false); }
   };
 
+  /* The document belongs to Workspace: hand the accepted text up so the
+     auto_before_ai snapshot is taken before anything is applied. */
   const accept = async () => {
     setLoading(true);
     try {
-      const res = await acceptSuggestion({
-        nodeId,
-        text: editedText,
+      onAccepted(editedText, {
         paragraphIndex,
-        edited: editedText !== suggestion.text,
-        source: suggestion.source,
-        isGenerated: suggestion.is_generated
+        source: suggestion?.source ?? null,
+        isGenerated: suggestion?.is_generated ?? 1,
+        edited: editedText !== suggestion?.text
       });
-      onAccepted(res.content, res.snapshot);
       onClose();
     } catch (err) { setError(err.message || 'حدث خطأ في القبول'); }
     finally { setLoading(false); }

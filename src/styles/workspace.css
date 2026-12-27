@@ -336,3 +336,7 @@
   .compare-body{grid-template-columns:1fr}
   .compare-col{border-inline-end:none;border-bottom:1px solid var(--pb,#222327)}
 }
+
+/* --- word-level compare marks, monochrome --- */
+.compare-text .cmp-del { text-decoration: line-through; text-decoration-thickness: 1px; opacity: .55; }
+.compare-text .cmp-ins { background: var(--soft, #1B1C20); border-radius: 3px; box-shadow: 0 0 0 2px var(--soft, #1B1C20); }

@@ -1,0 +1,230 @@
+/* ============================================================
+   Echo Local Helper — connection layer + local user link.
+   Contract: http://127.0.0.1:8731
+   Every helper request carries targetAddressSpace:'loopback'.
+   ============================================================ */
+
+export const HELPER_BASE = 'http://127.0.0.1:8731';
+const TIMEOUT_MS = 3000;
+
+export class HelperError extends Error {
+  constructor(message, { code = 'helper_error', status = 0, detail = null, raw = null } = {}) {
+    super(message);
+    this.name = 'HelperError';
+    this.code = code;
+    this.status = status;
+    this.detail = detail;   // raw server text — for logs only, never render
+    this.raw = raw;
+  }
+}
+
+const ARABIC = {
+  validation_error: 'تحقق من البيانات المُدخلة.',
+  invalid_body: 'تحقق من البيانات المُدخلة.',
+  invalid_move: 'لا يمكن نقل المجلد إلى داخل نفسه.',
+  parent_not_folder: 'الوجهة المحددة ليست مجلدًا.',
+  unsupported_file_type: 'نوع الملف غير مدعوم.',
+  not_found: 'العنصر غير موجود.',
+  duplicate_name: 'يوجد عنصر بالاسم نفسه في هذا المجلد.',
+  stale_write: 'تم تعديل النص من مكان آخر. أعدنا تحميل أحدث نسخة.',
+  snapshot_limit: 'بلغت الحد الأقصى للّقطات (١٠٠ لقطة).',
+  payload_too_large: 'حجم البيانات أكبر من المسموح به.',
+  invalid_cloud_user_id: 'معرّف الحساب غير صالح.',
+  helper_network: 'تعذّر الوصول إلى المساعد المحلي.',
+  helper_timeout: 'لم يستجب المساعد خلال ٣ ثوانٍ.',
+  helper_permission: 'المتصفح منع الوصول إلى الشبكة المحلية.',
+  helper_not_ready: 'المساعد يعمل لكنه لم يؤكد الجاهزية.',
+  helper_bad_response: 'وصل رد غير مفهوم من المساعد المحلي.',
+  helper_no_cloud_id: 'لم يصل معرّف الحساب الرقمي من الخادم.',
+  helper_not_linked: 'لم يُربط الحساب بالمساعد المحلي بعد. اضغط «الاتصال بالمساعد» ثم سجّل الدخول مجددًا.'
+};
+
+export const arabicForCode = (code, status = 0) =>
+  ARABIC[code] || (status >= 500 ? 'خطأ في المساعد المحلي. حاول مجددًا.' : 'تعذّر إتمام العملية. حاول مجددًا.');
+
+export const PERMISSION_HINT = 'اسمح لهذا الموقع بالوصول إلى الشبكة المحلية من إعدادات الموقع في المتصفح، ثم أعد المحاولة.';
+
+/* ---- observable connection state ---- */
+let state = { status: 'unknown', health: null, error: null, checkedAt: 0 };
+const listeners = new Set();
+
+export const getHelperState = () => state;
+export const subscribeHelper = (fn) => { listeners.add(fn); return () => { listeners.delete(fn); }; };
+const publish = (patch) => { state = { ...state, ...patch }; listeners.forEach(fn => fn()); };
+
+async function isPermissionDenied(err) {
+  if (err?.code !== 'helper_network') return false;
+  try {
+    const p = await navigator.permissions?.query({ name: 'local-network-access' });
+    if (p?.state === 'denied') return true;
+  } catch { /* name unsupported in this browser */ }
+  const text = String(err?.raw?.message || '').toLowerCase();
+  return /permission|local network|loopback|not allowed|blocked/.test(text);
+}
+
+/* A transport failure on any resource means the helper is unreachable, so the
+   data screens show the same Arabic screen as a failed manual check.
+   Server answers (404/409/422…) never mark it down. */
+const markTransportFailure = (err) => {
+  if (err?.code !== 'helper_network' && err?.code !== 'helper_timeout') return;
+  publish({ status: 'down', health: null, error: err, checkedAt: Date.now() });
+  if (err.code === 'helper_network') {
+    isPermissionDenied(err).then((denied) => {
+      if (!denied) return;
+      publish({
+        status: 'denied',
+        error: new HelperError(arabicForCode('helper_permission'), { code: 'helper_permission', raw: err.raw })
+      });
+    });
+  }
+};
+
+/* One transport for JSON, multipart and binary. */
+async function send(path, { method = 'GET', headers, body, timeoutMs = TIMEOUT_MS } = {}) {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+  try {
+    return await fetch(HELPER_BASE + path, {
+      method,
+      headers,
+      body,
+      signal: ctrl.signal,
+      targetAddressSpace: 'loopback'
+    });
+  } catch (err) {
+    const aborted = err?.name === 'AbortError';
+    const code = aborted ? 'helper_timeout' : 'helper_network';
+    const wrapped = new HelperError(arabicForCode(code), { code, raw: err });
+    markTransportFailure(wrapped);
+    throw wrapped;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+const throwServerError = async (res) => {
+  let data = null;
+  try { data = await res.json(); } catch { data = null; }
+  const code = data?.code || `http_${res.status}`;
+  throw new HelperError(arabicForCode(code, res.status), {
+    code, status: res.status, detail: data?.detail ?? null, raw: data
+  });
+};
+
+/* ---- JSON ---- */
+export async function helperFetch(path, { method = 'GET', body, timeoutMs = TIMEOUT_MS } = {}) {
+  const res = await send(path, {
+    method,
+    headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
+    body: body === undefined ? undefined : JSON.stringify(body),
+    timeoutMs
+  });
+
+  let data = null;
+  try { data = await res.json(); } catch { data = null; }
+
+  if (!res.ok) {
+    const code = data?.code || `http_${res.status}`;
+    throw new HelperError(arabicForCode(code, res.status), {
+      code, status: res.status, detail: data?.detail ?? null, raw: data
+    });
+  }
+  if (data === null) {
+    throw new HelperError(arabicForCode('helper_bad_response'), { code: 'helper_bad_response', status: res.status });
+  }
+  return data;
+}
+
+/* ---- multipart: never set Content-Type, the browser supplies the boundary ---- */
+export async function helperForm(path, formData, { method = 'POST', timeoutMs = 120000 } = {}) {
+  const res = await send(path, { method, body: formData, timeoutMs });
+  if (!res.ok) await throwServerError(res);
+  let data = null;
+  try { data = await res.json(); } catch { data = null; }
+  return data;
+}
+
+/* ---- binary: returned as a Blob, never as a localhost URL ---- */
+export async function helperBlob(path, { timeoutMs = 60000 } = {}) {
+  const res = await send(path, { method: 'GET', timeoutMs });
+  if (!res.ok) await throwServerError(res);
+  return await res.blob();
+}
+
+let inflight = null;
+
+/* Click-only. Never invoked on page load. */
+export function checkHelper() {
+  if (inflight) return inflight;
+  publish({ status: 'checking', error: null });
+
+  inflight = (async () => {
+    try {
+      const health = await helperFetch('/health', { timeoutMs: TIMEOUT_MS });
+      if (health?.status !== 'ok') {
+        const error = new HelperError(arabicForCode('helper_not_ready'), { code: 'helper_not_ready', raw: health });
+        publish({ status: 'down', health: null, error, checkedAt: Date.now() });
+        return state;
+      }
+      publish({ status: 'ok', health, error: null, checkedAt: Date.now() });
+      return state;
+    } catch (err) {
+      const denied = await isPermissionDenied(err);
+      const error = denied
+        ? new HelperError(arabicForCode('helper_permission'), { code: 'helper_permission', raw: err?.raw })
+        : err;
+      publish({ status: denied ? 'denied' : 'down', health: null, error, checkedAt: Date.now() });
+      return state;
+    } finally {
+      inflight = null;
+    }
+  })();
+
+  return inflight;
+}
+
+/* ---- local user link ---- */
+const LINK_KEY = 'echo_helper_link';
+
+const readLinks = () => {
+  try { return JSON.parse(localStorage.getItem(LINK_KEY) || '{}') || {}; }
+  catch { return {}; }
+};
+
+export const readHelperLink = (username) => {
+  if (!username) return null;
+  const row = readLinks()[username];
+  return row && Number.isInteger(row.cloudUserId) && row.cloudUserId > 0 ? row : null;
+};
+
+const writeHelperLink = (username, cloudUserId, localUserId) => {
+  if (!username) return;
+  try {
+    const all = readLinks();
+    all[username] = { cloudUserId, localUserId };
+    localStorage.setItem(LINK_KEY, JSON.stringify(all));
+  } catch { /* storage full or blocked — link still returned to caller */ }
+};
+
+export const toCloudUserId = (value) => {
+  const n = Number(value);
+  return Number.isInteger(n) && n > 0 ? n : null;
+};
+
+/* POST /users — idempotent on cloud_user_id. */
+export async function linkLocalUser({ cloudUserId, username, displayName }) {
+  const id = toCloudUserId(cloudUserId);
+  if (id === null) {
+    throw new HelperError(arabicForCode('invalid_cloud_user_id'), { code: 'invalid_cloud_user_id' });
+  }
+  const user = await helperFetch('/users', {
+    method: 'POST',
+    body: {
+      cloud_user_id: id,
+      username: String(username || ''),
+      display_name: String(displayName || username || '')
+    }
+  });
+  writeHelperLink(username, id, user?.user_id ?? null);
+  return user;
+}

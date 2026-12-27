@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { listSnapshots, createSnapshot, restoreSnapshot, deleteSnapshot, renameSnapshot } from '../api';
+import { listSnapshots, createSnapshot, restoreSnapshot, deleteSnapshot, renameSnapshot } from '../api/snapshots';
 import { getRelativeTime, toArabicDigits } from '../utils';
 import CompareSnapshots from './CompareSnapshots';
 import ConfirmDialog from './ConfirmDialog';
@@ -149,7 +149,7 @@ export default function SnapshotsSidebar({ nodeId, currentContent, refreshKey, o
       )}
 
       {compare && (
-        <CompareSnapshots snapshot={compare} currentContent={currentContent} onClose={() => setCompare(null)} />
+        <CompareSnapshots nodeId={nodeId} snapshot={compare} currentContent={currentContent} onClose={() => setCompare(null)} />
       )}
 
       <ConfirmDialog
