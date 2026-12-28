@@ -38,7 +38,7 @@
 .lb-bar.on-cover { position: absolute; bottom: 12px; inset-inline: 12px; height: 4px; }
 
 /* --- shelf --- */
-.lb-search { max-width: 460px; }
+.pl-search-box.lb-search { max-width: 460px; }
 .lb-cover { position: absolute; inset: 0; background: none; border: none; padding: 16px; cursor: pointer; display: flex; align-items: center; justify-content: center; border-radius: inherit; }
 .pl-book-card:focus-within .pl-book-del { opacity: 1; }
 .lb-status { font-size: 12.5px; color: var(--text-muted); margin: 2px 0 0; line-height: 1.7; }
@@ -112,6 +112,6 @@
 @media (max-width: 800px) {
   .lb-scrim { padding: 12px; }
   .lb-dhead, .lb-dbody, .lb-dfoot { padding-inline: 18px; }
-  .lb-search { max-width: none; }
+  .pl-search-box.lb-search { max-width: none; }
   .pl-card-exp { opacity: 1; }
 }
