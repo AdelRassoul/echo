@@ -10,7 +10,7 @@ const ACTIONS = [
   { id: 'recommend_book', label: 'اقترح كتابًا للإلهام', icon: '📚' }
 ];
 
-export default function AssistantPanel({ currentText, paragraphIndex, onAccepted, onClose }) {
+export default function AssistantPanel({ nodeId, currentText, paragraphIndex, onAccepted, onClose }) {
   const { user } = useApp();
   const [snippets, setSnippets] = useState(null);
   const [chosen, setChosen] = useState(null);
@@ -23,19 +23,20 @@ export default function AssistantPanel({ currentText, paragraphIndex, onAccepted
     if (!currentText?.trim()) { setError('اكتب نصًا في المحرر أولًا، أو حدّد فقرة.'); return; }
     setLoading(true);
     try {
-      const { list: found } = await searchLibrary(user.id, currentText, 6);
+      const { list: found } = await searchLibrary(user.id, currentText, { limit: 6, excludeNodeId: nodeId });
       setChosen(null);
       setSnippets(found.map(r => ({
-        id: r.passage_id, text: r.text, title: r.title, author: r.author,
-        source: [r.title, r.author, r.chapter].filter(Boolean).join(' · '), fromLibrary: true
+        id: r.key, text: r.text, title: r.title, author: r.author, source: r.label, fromLibrary: !r.own
       })));
     } catch (err) { setError(err?.message || 'تعذّر البحث في المكتبة'); }
     finally { setLoading(false); }
   };
 
-  /* The passage goes in word for word, always with its source. The document
+  /* A book's passage goes in word for word, always with its source; the
+     writer's own paragraph goes in as it is. The document
      belongs to Workspace, which takes a snapshot before applying it. */
   const insertQuote = () => {
+    if (!chosen.fromLibrary) { onAccepted(chosen.text, { paragraphIndex }); onClose(); return; }
     const source = [chosen.title, chosen.author].filter(Boolean).join('، ');
     onAccepted(`«${chosen.text.replace(/\n+/g, ' ')}» (${source})`, { paragraphIndex });
     onClose();
@@ -64,12 +65,12 @@ export default function AssistantPanel({ currentText, paragraphIndex, onAccepted
           </div>
         ) : (
           <>
-            <h3 style={{ fontSize: '18px', marginBottom: '14px' }}>{snippets.length ? 'مقاطع من كتبك قريبة من نصك' : 'لم نجد في مكتبتك مقاطع قريبة. أضف كتبًا ثم أعد المحاولة.'}</h3>
+            <h3 style={{ fontSize: '18px', marginBottom: '14px' }}>{snippets.length ? 'مقاطع قريبة من نصك في كتبك وكتاباتك' : 'لم نجد مقاطع قريبة في كتبك وكتاباتك.'}</h3>
             <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', marginBottom: '14px' }}>
               {snippets.map(s => <SnippetCard key={s.id} snippet={s} selected={chosen?.id === s.id} onSelect={() => setChosen(s)} />)}
             </div>
             <div style={{ display: 'flex', gap: '10px' }}>
-              {snippets.length > 0 && <button type="button" className="btn-primary" style={{ flex: 1, padding: '12px' }} disabled={!chosen} onClick={insertQuote}>أدرج كاقتباس مع المصدر</button>}
+              {snippets.length > 0 && <button type="button" className="btn-primary" style={{ flex: 1, padding: '12px' }} disabled={!chosen} onClick={insertQuote}>{chosen && !chosen.fromLibrary ? 'أدرج من كتابتك' : 'أدرج كاقتباس مع المصدر'}</button>}
               <button type="button" className="btn-secondary" style={{ flex: 1, padding: '12px' }} onClick={() => setSnippets(null)}>رجوع</button>
             </div>
           </>

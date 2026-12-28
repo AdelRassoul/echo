@@ -47,6 +47,8 @@
 /* --- results --- */
 .lb-results { display: flex; flex-direction: column; gap: 12px; }
 .lb-rhead { display: flex; justify-content: space-between; gap: 16px; font-size: 14px; color: var(--text-muted); }
+.lb-scope { display: flex; gap: 8px; }
+.lb-scope .lb-btn[aria-pressed="true"] { background: var(--bg-active-nav); font-weight: 600; }
 .lb-result-card {
   display: flex; flex-direction: column; gap: 8px; text-align: start; cursor: pointer;
   background: var(--bg-panel); border: 1px solid var(--border-panel); border-radius: 16px; padding: 20px 24px; color: var(--text-primary);

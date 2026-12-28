@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import Dialog from './Dialog';
 import LibraryReader from './LibraryReader';
 import { ExportBooksDialog, ImportButton } from './Transfer';
@@ -18,6 +19,12 @@ const statusOf = (b) => ({
   waiting_model: 'جاهز للقراءة',
   embedding: `تجهيز البحث ${toArabicDigits(b.progress)}٪`
 }[b.status] || '');
+
+const SCOPES = [
+  { id: 'all', label: 'الكل', sources: ['books', 'writing'] },
+  { id: 'books', label: 'الكتب', sources: ['books'] },
+  { id: 'writing', label: 'كتاباتي', sources: ['writing'] }
+];
 
 /* The search model is downloaded only when the user asks for it. */
 function ModelBanner({ model, onChange }) {
@@ -58,6 +65,7 @@ export default function LibraryPanel({ userId, onImport, reloadKey }) {
   const [model, setModel] = useState(null);
   const [query, setQuery] = useState('');
   const [results, setResults] = useState(null);   // null: showing the shelf
+  const [scope, setScope] = useState('all');
   const [searching, setSearching] = useState(false);
   const [uploading, setUploading] = useState('');
   const [problems, setProblems] = useState([]);
@@ -65,6 +73,7 @@ export default function LibraryPanel({ userId, onImport, reloadKey }) {
   const [reading, setReading] = useState(null);
   const [deleting, setDeleting] = useState(null);
   const [exporting, setExporting] = useState(false);
+  const navigate = useNavigate();
   const input = useRef(null);
   const searchSeq = useRef(0);
 
@@ -109,14 +118,14 @@ export default function LibraryPanel({ userId, onImport, reloadKey }) {
     setUploading('');
   };
 
-  const runSearch = async (e) => {
-    e.preventDefault();
+  const runSearch = async (e, inScope = scope) => {
+    e?.preventDefault();
     const text = query.trim();
     if (!text) return;
     const seq = ++searchSeq.current;
     setSearching(true); setProblems([]);
     try {
-      const r = await searchLibrary(userId, text);
+      const r = await searchLibrary(userId, text, { sources: SCOPES.find(s => s.id === inScope).sources });
       if (seq === searchSeq.current) setResults({ text, ...r });
     } catch (err) { if (seq === searchSeq.current) setProblems([err?.message || 'تعذّر البحث']); }
     finally { if (seq === searchSeq.current) setSearching(false); }
@@ -142,6 +151,7 @@ export default function LibraryPanel({ userId, onImport, reloadKey }) {
   };
 
   const openAt = (r) => {
+    if (r.own) { navigate(`/workspace/${r.project_id}`, { state: { nodeId: r.node_id, paragraph: r.text } }); return; }
     const book = books.find(b => b.id === r.book_id);
     if (book) setReading({ book, at: r.position });
   };
@@ -178,7 +188,7 @@ export default function LibraryPanel({ userId, onImport, reloadKey }) {
       <div className="pl-lib-toolbar">
         <form className="pl-search-box lb-search" onSubmit={runSearch} role="search">
           <svg className="pl-search-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="11" cy="11" r="8" /><line x1="21" y1="21" x2="16.65" y2="16.65" /></svg>
-          <input type="search" placeholder="عنوان كتاب، أو فكرة ثم Enter" aria-label="البحث في المكتبة" value={query} onChange={(e) => changeQuery(e.target.value)} className="pl-search-input" />
+          <input type="search" placeholder="عنوان كتاب، أو فكرة في كتبك وكتاباتك ثم Enter" aria-label="البحث في المكتبة" value={query} onChange={(e) => changeQuery(e.target.value)} className="pl-search-input" />
         </form>
         <div className="lb-actions">
           <span className="pl-book-count">{books && countLabel(books.length)}</span>
@@ -187,17 +197,23 @@ export default function LibraryPanel({ userId, onImport, reloadKey }) {
         </div>
       </div>
 
-      {searching && <p className="lb-quiet" role="status">جارٍ البحث داخل كتبك…</p>}
+      {searching && <p className="lb-quiet" role="status">جارٍ البحث…</p>}
 
       {!searching && results && (
         <section className="lb-results" aria-label="نتائج البحث">
           <div className="lb-rhead">
-            <span>{results.list.length === 0 ? 'لا نتائج في كتبك.' : results.byMeaning ? `الأقرب إلى «${results.text}»` : `مقاطع فيها كلمات من «${results.text}»`}</span>
+            <span>{results.list.length === 0 ? 'لا نتائج.' : results.byMeaning ? `الأقرب إلى «${results.text}»` : `مقاطع فيها كلمات من «${results.text}»`}</span>
             <button type="button" className="lb-link" onClick={() => changeQuery('')}>العودة إلى الرف</button>
           </div>
+          <div className="lb-scope" role="group" aria-label="أين نبحث">
+            {SCOPES.map(s => (
+              <button type="button" key={s.id} className="lb-btn" aria-pressed={scope === s.id} onClick={() => { setScope(s.id); runSearch(null, s.id); }}>{s.label}</button>
+            ))}
+          </div>
+          {results.preparing > 0 && <p className="lb-quiet">ما زال جزء من كتاباتك يُجهَّز للبحث بالمعنى. أعد البحث بعد قليل لنتائج أكمل.</p>}
           {results.list.map(r => (
-            <button type="button" key={r.passage_id} className="lb-result-card" onClick={() => openAt(r)}>
-              <span className="lb-source">{[r.title, r.author, r.chapter].filter(Boolean).join(' · ')}</span>
+            <button type="button" key={r.key} className="lb-result-card" onClick={() => openAt(r)}>
+              <span className="lb-source">{r.own ? 'من كتابتك · ' : ''}{r.label}</span>
               <span className="lb-passage">{r.text}</span>
             </button>
           ))}
@@ -206,7 +222,7 @@ export default function LibraryPanel({ userId, onImport, reloadKey }) {
 
       {!searching && !results && books && (
         books.length === 0 ? <div className="pl-library-empty-msg">رفّك فارغ، ابدأ بإضافة كتاب</div>
-          : shown.length === 0 ? <div className="pl-library-empty-msg">لا كتاب بهذا العنوان. اضغط Enter للبحث داخل الكتب.</div>
+          : shown.length === 0 ? <div className="pl-library-empty-msg">لا كتاب بهذا العنوان. اضغط Enter للبحث داخل كتبك وكتاباتك.</div>
           : (
             <div className="pl-books-grid">
               {shown.map(book => (

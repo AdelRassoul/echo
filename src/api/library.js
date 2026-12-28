@@ -46,11 +46,15 @@ export const getPassages = (id, offset, limit = 40) =>
   helperFetch(`/library/${id}/passages?offset=${offset}&limit=${limit}`, { timeoutMs: 15000 });
 
 /* The first search also loads the model into memory, which takes a while. */
-export const searchLibrary = async (user, text, limit = 12) => {
+export const searchLibrary = async (user, text, { limit = 12, sources = ['books', 'writing'], excludeNodeId = null } = {}) => {
   const r = await helperFetch('/library/search', {
-    method: 'POST', body: { user_id: localUserIdFor(user), text: text.slice(0, 5000), limit }, timeoutMs: 90000
+    method: 'POST', timeoutMs: 90000,
+    body: { user_id: localUserIdFor(user), text: text.slice(0, 5000), limit, sources, exclude_node_id: excludeNodeId }
   });
-  return { list: r.results, byMeaning: r.by_meaning !== false };
+  const list = r.results.map(x => (x.source === 'writing'
+    ? { ...x, key: `w${x.node_id}-${x.index}`, own: true, label: [x.project_title, x.name].join(' · ') }
+    : { ...x, key: `b${x.passage_id}`, own: false, label: [x.title, x.author, x.chapter].filter(Boolean).join(' · ') }));
+  return { list, byMeaning: r.by_meaning !== false, preparing: r.writing_pending || 0 };
 };
 
 export const getModel = () => helperFetch('/models/embedding');

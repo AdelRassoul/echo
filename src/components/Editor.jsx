@@ -8,7 +8,7 @@ import useWordSuggestions from './WordSuggestions';
 const SUGGEST_KEY = 'echo_word_suggestions';
 const readSuggest = () => { try { return localStorage.getItem(SUGGEST_KEY) !== 'off'; } catch { return true; } };
 
-export default function Editor({ projectId, node, content, onChange, onSelectionChange, onEchoClick, previewUrl, onOpenFiles }) {
+export default function Editor({ projectId, node, content, onChange, onSelectionChange, onEchoClick, previewUrl, onOpenFiles, jump }) {
   const [view, setView] = useState('write');
   const [classifications, setClassifications] = useState([]);
   const [echoes, setEchoes] = useState({});
@@ -27,6 +27,11 @@ export default function Editor({ projectId, node, content, onChange, onSelection
   useEffect(() => { setClassifications([]); setEchoes({}); }, [node?.id]);
 
   const isText = node && (node.type === 'txt' || node.type === 'md');
+
+  /* Opened from a search result: show that paragraph. */
+  const hit = useRef(null);
+  useEffect(() => { if (jump) setView('formatted'); }, [jump]);
+  useEffect(() => { if (jump && view === 'formatted') hit.current?.scrollIntoView({ block: 'center' }); }, [jump, view, node?.id]);
 
   const grow = () => {
     const el = textareaRef.current;
@@ -107,6 +112,7 @@ export default function Editor({ projectId, node, content, onChange, onSelection
   }
 
   const paragraphs = splitParagraphs(content);
+  const hitIndex = jump ? paragraphs.findIndex(p => p.startsWith(jump.paragraph)) : -1;
 
   return (
     <div className="doc">
@@ -150,7 +156,7 @@ export default function Editor({ projectId, node, content, onChange, onSelection
               const isPoem = c?.label === 'قصيدة';
               const hasChips = !!c?.label || !!echoes[i];
               return (
-                <div className="p" key={i}>
+                <div className={i === hitIndex ? 'p found' : 'p'} key={i} ref={i === hitIndex ? hit : null}>
                   <div className={isPoem ? 't ed-poem' : 't'}>
                     <p className="ed-para">{para}</p>
                   </div>

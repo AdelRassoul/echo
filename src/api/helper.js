@@ -4,6 +4,8 @@
    Every helper request carries targetAddressSpace:'loopback'.
    ============================================================ */
 
+import { readSession } from './session';
+
 const HELPER_BASE = 'http://127.0.0.1:8731';
 const TIMEOUT_MS = 3000;
 
@@ -87,6 +89,13 @@ const markTransportFailure = (err) => {
   }
 };
 
+/* Several accounts can share this computer: the helper answers only for the one named here. */
+const accountHeader = () => {
+  const s = readSession();
+  const id = s?.localUserId || readHelperLink(s?.username)?.localUserId;
+  return id ? { 'X-Echo-User': String(id) } : {};
+};
+
 /* One transport for JSON, multipart and binary. */
 async function send(path, { method = 'GET', headers, body, timeoutMs = TIMEOUT_MS } = {}) {
   const ctrl = new AbortController();
@@ -94,7 +103,7 @@ async function send(path, { method = 'GET', headers, body, timeoutMs = TIMEOUT_M
   try {
     return await fetch(HELPER_BASE + path, {
       method,
-      headers,
+      headers: { ...accountHeader(), ...headers },
       body,
       signal: ctrl.signal,
       targetAddressSpace: 'loopback'

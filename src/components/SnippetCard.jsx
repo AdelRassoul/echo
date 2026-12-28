@@ -36,7 +36,7 @@ const SnippetCard = ({ snippet, selected, onSelect }) => {
             style={{ cursor: 'pointer' }}
           />
           <span style={{ fontSize: '13px', color: 'var(--text-muted)' }}>
-            نص مقتبس
+            {snippet.fromLibrary ? 'نص مقتبس' : 'نص كتبته أنت'}
           </span>
         </div>
       )}

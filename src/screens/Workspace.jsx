@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import { getTree, getNode, createNode, deleteNode, renameNode, attachFileToNode, siblingNames, saveNodeContent, rememberBase, uploadNodeFile, fetchNodeFile } from '../api/nodes';
 import { createSnapshot } from '../api/snapshots';
 import { getOpenTabs, openTab, closeTab, setActiveTab } from '../api/tabs';
@@ -45,6 +45,7 @@ const ChevRight = () => (
 
 export default function Workspace() {
   const { projectId } = useParams();
+  const location = useLocation();
   const navigate = useNavigate();
   const { user } = useApp();
 
@@ -64,6 +65,7 @@ export default function Workspace() {
   const [dialogNames, setDialogNames] = useState([]);
   const [assistantOpen, setAssistantOpen] = useState(false);
   const [showAnalysis, setShowAnalysis] = useState(false);
+  const [jump, setJump] = useState(null);   // { nodeId, paragraph } from a library search
   const [echoSnippet, setEchoSnippet] = useState(null);
   const [loadFailed, setLoadFailed] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
@@ -141,7 +143,15 @@ export default function Workspace() {
         const openTabs = tabs.filter(t => nodes.some(n => n.id === t.nodeId));
         setTabIds(openTabs.map(t => t.nodeId));
         const active = openTabs.find(t => t.isActive) || openTabs[0];
-        if (active) await loadNode(nodes.find(n => n.id === active.nodeId));
+        const wanted = nodes.find(n => n.id === location.state?.nodeId);
+        if (wanted) {
+          if (!openTabs.some(t => t.nodeId === wanted.id)) setTabIds(prev => [...prev, wanted.id]);
+          openTab(projectId, wanted.id).catch(() => {});
+          await loadNode(wanted);
+          if (!alive) return;
+          setJump(location.state);
+          navigate('.', { replace: true, state: null });   // a refresh opens the file normally
+        } else if (active) await loadNode(nodes.find(n => n.id === active.nodeId));
         if (user?.id) await loadFontPrefs(user.id);
       } catch { if (alive) { setLoadFailed(true); setError('تعذّر تحميل مساحة العمل'); } }
       finally { if (alive) setLoading(false); }
@@ -507,6 +517,7 @@ export default function Workspace() {
               onChange={handleChange}
               onSelectionChange={setSelection}
               onEchoClick={setEchoSnippet}
+              jump={jump?.nodeId === activeId ? jump : null}
               previewUrl={node ? previewUrls.current[node.id] : null}
               onOpenFiles={() => setPane('tree', true)}
             />
@@ -548,6 +559,7 @@ export default function Workspace() {
 
       {assistantOpen && (
         <AssistantPanel
+          nodeId={activeId}
           currentText={selection.text || content}
           paragraphIndex={selection.paragraphIndex}
           onAccepted={handleAccepted}

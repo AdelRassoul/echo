@@ -209,6 +209,7 @@
 .ws-page .editor-input::placeholder{color:var(--muted);opacity:1}
 
 .ws-page .p{display:block;margin-bottom:clamp(14px,1.6cqi,22px)}
+.ws-page .p.found{background:var(--soft);border-radius:12px;box-shadow:0 0 0 10px var(--soft)}
 .ws-page .t{
   font-family:var(--ed-font,'Amiri',serif);
   font-size:var(--ed-size,clamp(21px,1.7cqi,28px));
