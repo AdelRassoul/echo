@@ -189,6 +189,7 @@ export default function Workspace() {
   };
 
   const openNode = async (n) => {
+    setShowAnalysis(false);
     if (!tabIds.includes(n.id)) {
       setTabIds(prev => (prev.includes(n.id) ? prev : [...prev, n.id]));
       openTab(projectId, n.id).catch(() => {});
@@ -279,7 +280,7 @@ export default function Workspace() {
     return run;
   };
 
-  const saveAll = () => { [...pending.current.keys()].forEach(id => saveNow(id)); };
+  const saveAll = () => Promise.all([...pending.current.keys()].map(id => saveNow(id)));
 
   const queueSave = (id, text) => {
     setText(id, text);
@@ -473,10 +474,9 @@ export default function Workspace() {
                 />
 
                 <div className="side-foot">
-                  <button type="button" className="side-link" style={{ color: 'var(--ink-soft)', textAlign: 'start' }} onClick={() => setShowAnalysis(v => !v)}>
+                  <button type="button" className="side-link" style={{ color: 'var(--ink-soft)', textAlign: 'start' }} onClick={async () => { if (!showAnalysis) await saveAll(); setShowAnalysis(v => !v); }}>
                     {showAnalysis ? 'إخفاء تحليل المشروع' : 'تحليل المشروع'}
                   </button>
-                  {showAnalysis && <ProjectAnalysis />}
                 </div>
               </div>
             ) : (
@@ -510,7 +510,7 @@ export default function Workspace() {
               onClose={closeTabHere}
             />
 
-            <Editor
+            {showAnalysis ? <ProjectAnalysis projectId={projectId} onClose={() => setShowAnalysis(false)} /> : <Editor
               projectId={projectId}
               node={node}
               content={content}
@@ -520,7 +520,7 @@ export default function Workspace() {
               jump={jump?.nodeId === activeId ? jump : null}
               previewUrl={node ? previewUrls.current[node.id] : null}
               onOpenFiles={() => setPane('tree', true)}
-            />
+            />}
 
             <div className="sheet-foot">صدى · يُحفظ نصك تلقائيًا على هذا الجهاز</div>
           </main>

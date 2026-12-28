@@ -24,6 +24,17 @@ export const findEchoes = async (nodeId, paragraphs, isCurrent, onUpdate) => {
   }
 };
 
-/* No labels until the real classifier is in the helper: an invented label on
-   the writer's own text is worse than none. */
-export const classifyParagraphs = async () => [];
+/* The writer's own classifier. Only sure labels of the types it is reliable at are shown. */
+export const classifyParagraphs = async (nodeId, paragraphs, isCurrent, onUpdate) => {
+  let pending = 1;
+  while (pending > 0 && isCurrent()) {
+    const r = await helperFetch('/writing/labels', {
+      method: 'POST', body: { user_id: localUserIdFor(), node_id: nodeId, paragraphs }, timeoutMs: 120000
+    });
+    if (!isCurrent()) return;
+    onUpdate(Object.fromEntries(r.labels.filter(l => l.show).map(l => [l.paragraph, { label: l.type, confidence: l.confidence }])));
+    pending = r.pending;
+  }
+};
+
+export const getProjectAnalysis = (projectId) => helperFetch(`/projects/${projectId}/analysis`, { timeoutMs: 180000 });

@@ -353,3 +353,26 @@
 .ws-page .ws-words kbd{font:400 11px 'Readex Pro',sans-serif;color:var(--muted);border:1px solid var(--fb);border-radius:6px;padding:1px 6px}
 .ws-page .ws-suggest{background:none;border:0;color:var(--muted);font:400 13px 'Readex Pro',sans-serif;cursor:pointer;padding:8px 10px;border-radius:8px;flex:none}
 .ws-page .ws-suggest:hover{color:var(--text);background:var(--soft)}
+
+/* --- project analysis --- */
+.ws-page .an{width:100%;max-width:1000px;margin:0 auto;padding:clamp(20px,3cqi,40px)}
+.ws-page .an-head{display:flex;justify-content:space-between;align-items:center;gap:16px;margin-bottom:8px}
+.ws-page .an-head h2{margin:0;font-size:26px}
+.ws-page .an-note{color:var(--muted);font-size:14px;line-height:1.8;margin:0 0 18px}
+.ws-page .an-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr));gap:14px}
+.ws-page .an-card{background:var(--field);border:var(--bw) solid var(--fb);border-radius:16px;padding:18px 20px}
+.ws-page .an-card.wide{grid-column:1/-1}
+.ws-page .an-card h3{margin:0 0 14px;font-size:14px;font-weight:600}
+.ws-page .an-card .an-note{margin:0}
+.ws-page .an-row{display:grid;grid-template-columns:minmax(80px,auto) 1fr auto;align-items:center;gap:12px;font-size:14px;padding:6px 0}
+.ws-page .an-row em{font-style:normal;font-size:12px;color:var(--muted)}
+.ws-page .an-row.unsure{color:var(--muted)}
+.ws-page .an-bar{height:6px;border-radius:99px;background:var(--soft);overflow:hidden}
+.ws-page .an-bar i{display:block;height:100%;border-radius:99px;background:var(--text)}
+.ws-page .an-row.unsure .an-bar i{background:var(--muted)}
+.ws-page .an-style{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:0}
+.ws-page .an-style div{display:flex;flex-direction:column-reverse}
+.ws-page .an-style dd{margin:0;font:400 26px 'Amiri',serif}
+.ws-page .an-style dt{font-size:12px;color:var(--muted)}
+.ws-page .an-words{display:flex;flex-wrap:wrap;gap:8px}
+.ws-page .an-words span{border:var(--bw) solid var(--fb);border-radius:99px;padding:5px 13px;font-size:14px;background:var(--soft)}

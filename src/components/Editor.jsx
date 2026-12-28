@@ -10,7 +10,7 @@ const readSuggest = () => { try { return localStorage.getItem(SUGGEST_KEY) !== '
 
 export default function Editor({ projectId, node, content, onChange, onSelectionChange, onEchoClick, previewUrl, onOpenFiles, jump }) {
   const [view, setView] = useState('write');
-  const [classifications, setClassifications] = useState([]);
+  const [classifications, setClassifications] = useState({});
   const [echoes, setEchoes] = useState({});
   const textareaRef = useRef(null);
   const classifyTimer = useRef(null);
@@ -24,7 +24,7 @@ export default function Editor({ projectId, node, content, onChange, onSelection
   };
 
   /* Another file never shows the previous one's marks. */
-  useEffect(() => { setClassifications([]); setEchoes({}); }, [node?.id]);
+  useEffect(() => { setClassifications({}); setEchoes({}); }, [node?.id]);
 
   const isText = node && (node.type === 'txt' || node.type === 'md');
 
@@ -54,9 +54,7 @@ export default function Editor({ projectId, node, content, onChange, onSelection
     classifyTimer.current = setTimeout(async () => {
       const paragraphs = splitParagraphs(content);
       try {
-        const rows = await classifyParagraphs(node.id, paragraphs);
-        if (!alive) return;
-        setClassifications(rows);
+        await classifyParagraphs(node.id, paragraphs, () => alive, setClassifications);
       } catch { /* classifier unavailable */ }
       try { await findEchoes(node.id, paragraphs, () => alive, setEchoes); }
       catch { /* the search model is not installed yet */ }
@@ -153,8 +151,12 @@ export default function Editor({ projectId, node, content, onChange, onSelection
             ? <p className="doc-empty">لا يوجد نص بعد</p>
             : paragraphs.map((para, i) => {
               const c = classifications[i];
-              const isPoem = c?.label === 'قصيدة';
-              const hasChips = !!c?.label || !!echoes[i];
+              const isPoem = c?.label === 'شعر';
+              /* One label for a run of the same kind: a poem is not marked verse by verse. */
+              let next = i + 1;
+              while (next < paragraphs.length && !paragraphs[next].trim()) next++;
+              const showLabel = !!c && classifications[next]?.label !== c.label;
+              const hasChips = showLabel || !!echoes[i];
               return (
                 <div className={i === hitIndex ? 'p found' : 'p'} key={i} ref={i === hitIndex ? hit : null}>
                   <div className={isPoem ? 't ed-poem' : 't'}>
@@ -162,7 +164,7 @@ export default function Editor({ projectId, node, content, onChange, onSelection
                   </div>
                   {hasChips && (
                     <div className="chip-slot">
-                      {c?.label && <ClassifierBadge label={c.label} confidence={c.confidence} certainty={c.certainty} />}
+                      {showLabel && <ClassifierBadge label={c.label} confidence={c.confidence} />}
                       {echoes[i] && (
                         <button type="button" className="ed-echo" onClick={() => onEchoClick(echoes[i])}>صدى</button>
                       )}
