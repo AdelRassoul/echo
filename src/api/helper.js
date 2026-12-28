@@ -28,6 +28,14 @@ const ARABIC = {
   duplicate_name: 'يوجد عنصر بالاسم نفسه في هذا المجلد.',
   stale_write: 'عُدّل هذا الملف من مكان آخر. حفظنا نسختك في اللقطات وحمّلنا أحدث نسخة.',
   snapshot_limit: 'بلغت الحد الأقصى للّقطات (١٠٠ لقطة).',
+  duplicate_book: 'هذا الكتاب موجود في مكتبتك.',
+  model_missing: 'نزّل نموذج البحث أولًا.',
+  nothing_selected: 'اختر عنصرًا واحدًا على الأقل.',
+  invalid_export: 'هذا الملف ليس ملف تصدير صالحًا من صدى، أو أنه تالف.',
+  export_too_new: 'هذا الملف من إصدار أحدث من صدى. حدّث التطبيق أولًا.',
+  no_text: 'لا يوجد نص قابل للتحديد. ربما الملف ممسوح ضوئيًا.',
+  file_locked: 'الملف محمي بكلمة مرور.',
+  internal_error: 'خطأ في المساعد المحلي. حاول مجددًا.',
   payload_too_large: 'حجم البيانات أكبر من المسموح به.',
   invalid_cloud_user_id: 'معرّف الحساب غير صالح.',
   helper_network: 'تعذّر الوصول إلى المساعد المحلي.',
@@ -145,8 +153,13 @@ export async function helperForm(path, formData, { method = 'POST', timeoutMs = 
 }
 
 /* ---- binary: returned as a Blob, never as a localhost URL ---- */
-export async function helperBlob(path, { timeoutMs = 60000 } = {}) {
-  const res = await send(path, { method: 'GET', timeoutMs });
+export async function helperBlob(path, { timeoutMs = 60000, body } = {}) {
+  const res = await send(path, {
+    method: body === undefined ? 'GET' : 'POST',
+    headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
+    body: body === undefined ? undefined : JSON.stringify(body),
+    timeoutMs
+  });
   if (!res.ok) await throwServerError(res);
   return await res.blob();
 }

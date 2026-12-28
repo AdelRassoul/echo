@@ -28,7 +28,7 @@ const mapProject = (p) => ({
 
 /* Screens pass the username, exactly as before. The numeric local user_id
    comes from the session written at login, or the persisted link cache. */
-const localUserIdFor = (cloudUserId) => {
+export const localUserIdFor = (cloudUserId) => {
   const sess = readSession();
   const username = cloudUserId || sess?.username || null;
 

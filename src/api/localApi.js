@@ -83,12 +83,6 @@ export const updateLocalProfile = async (cloudUserId, updates) => {
 
 // === LIBRARY ===
 
-export const listLibrary = async (cloudUserId) => {
-  await delay();
-  const data = loadLocalData();
-  return data.library[cloudUserId] || [];
-};
-
 export const addLibraryBook = async (cloudUserId, bookData) => {
   await delay();
   const data = loadLocalData();
@@ -97,13 +91,6 @@ export const addLibraryBook = async (cloudUserId, bookData) => {
   data.library[cloudUserId].push(newBook);
   saveLocalData(data);
   return newBook;
-};
-
-export const deleteLibraryBook = async (cloudUserId, bookId) => {
-  await delay();
-  const data = loadLocalData();
-  data.library[cloudUserId] = data.library[cloudUserId].filter(b => b.id !== bookId);
-  saveLocalData(data);
 };
 
 // === SETTINGS ===
@@ -349,35 +336,6 @@ export const findSelfEcho = async (nodeId, paragraphText) => {
     };
   }
   return { has_echo: false };
-};
-
-// === BOOK PROCESSING PIPELINE ===
-// Mock pipeline for now. When the real backend arrives, replace the body of
-// processBook with a call to the server (text extraction + embeddings);
-// the signature and the step/progress callbacks stay exactly the same,
-// so no screen changes.
-export const PROCESS_STEPS = [
-  'استلام الملف',
-  'استخراج النص',
-  'تقسيم الفقرات',
-  'حساب التضمينات',
-  'الفهرسة في المكتبة'
-];
-
-export const processBook = async (payload, { onStep, onProgress } = {}) => {
-  const total = PROCESS_STEPS.length;
-
-  for (let i = 0; i < total; i++) {
-    if (onStep) onStep(i);
-    const ticks = 6;
-    for (let t = 0; t <= ticks; t++) {
-      await new Promise(r => setTimeout(r, 90 + Math.random() * 120));
-      if (onProgress) onProgress(Math.min(99, Math.round(((i + t / ticks) / total) * 100)));
-    }
-  }
-
-  if (onProgress) onProgress(100);
-  return addLibraryBook(payload.cloudUserId, payload.book);
 };
 
 // === SETTINGS (merge) ===

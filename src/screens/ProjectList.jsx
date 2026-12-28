@@ -2,13 +2,15 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useApp } from '../context/AppContext';
 import { useTheme, VISIONS } from '../theme';
-import { listLibrary, deleteLibraryBook, processBook } from '../api/localApi';
 import { listProjects, createProject, deleteProject, renameProject, updateProjectQuote, touchProject } from '../api/projects';
 import { toArabicDigits } from '../utils';
 import { ECHO_LINES } from '../data/echoLines';
-import HelperGate, { HelperConnectButton } from '../components/HelperGate';
+import HelperGate, { HelperConnectButton, useHelper } from '../components/HelperGate';
+import LibraryPanel from '../components/LibraryPanel';
+import { ExportProjectDialog, ImportDialog, ImportButton } from '../components/Transfer';
 import '../styles/projectlist.css';
 import '../styles/login.css';
+import '../styles/library.css';
 
 const MONTHS = ['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
 const fmtDate = (ts) => {
@@ -24,14 +26,6 @@ const relTime = (ts) => {
 };
 
 const getRandomLine = () => ECHO_LINES[Math.floor(Math.random() * ECHO_LINES.length)];
-
-const getBookCountLabel = (count) => {
-  if (count === 0) return 'لا كتب';
-  if (count === 1) return 'كتاب واحد';
-  if (count === 2) return 'كتابان';
-  if (count >= 3 && count <= 10) return `${toArabicDigits(count)} كتب`;
-  return `${toArabicDigits(count)} كتابًا`;
-};
 
 export default function ProjectList() {
   const navigate = useNavigate();
@@ -50,9 +44,9 @@ export default function ProjectList() {
   const [renamingId, setRenamingId] = useState(null);
   const [renameVal, setRenameVal] = useState('');
 
-  const [library, setLibrary] = useState([]);
-  const [isDragging, setIsDragging] = useState(false);
-  const fileInputRef = useRef(null);
+  const [exporting, setExporting] = useState(null);
+  const [importFile, setImportFile] = useState(null);
+  const { status: helperStatus } = useHelper();
 
   const [tab, setTab] = useState('projects');
   const [searchQuery, setSearchQuery] = useState('');
@@ -68,14 +62,10 @@ export default function ProjectList() {
   const loadData = useCallback(async () => {
     if (!user?.id) return;
     try {
-      const [p, l] = await Promise.all([
-        listProjects(user.id),
-        listLibrary(user.id)
-      ]);
+      const p = await listProjects(user.id);
 
       const sorted = [...(p || [])].sort((a, b) => b.lastEdited - a.lastEdited);
       setProjects(sorted);
-      setLibrary(l || []);
 
       const cMap = {};
       sorted.forEach(proj => { cMap[proj.id] = proj.fileCount ?? 0; });
@@ -86,6 +76,9 @@ export default function ProjectList() {
   }, [user?.id]);
 
   useEffect(() => { loadData(); }, [loadData]);
+
+  /* The helper was down and is back. */
+  useEffect(() => { if (helperStatus === 'ok') { setError(''); loadData(); } }, [helperStatus, loadData]);
 
   useEffect(() => {
     if (!leafOpen) return;
@@ -146,53 +139,6 @@ export default function ProjectList() {
     } finally { setBusy(false); }
   };
 
-  const handleFileSelect = async (files) => {
-    if (!files || files.length === 0) return;
-    const file = files[0];
-    setBusy(true); setError('');
-    try {
-      const bookData = {
-        title: file.name.replace(/\.[^/.]+$/, ''),
-        author: '',
-        era: '',
-        type: 'pdf',
-        size: `${(file.size / 1024 / 1024).toFixed(1)} م.ب`,
-        isCopyrighted: false,
-        content: null
-      };
-      await processBook(
-        { cloudUserId: user.id, book: bookData },
-        { onStep: () => {}, onProgress: () => {} }
-      );
-      await loadData();
-    } catch (err) {
-      setError(err?.message || 'تعذّر معالجة الملف');
-    } finally {
-      setBusy(false);
-      if (fileInputRef.current) fileInputRef.current.value = '';
-    }
-  };
-
-  const handleDeleteBook = async (bookId, e) => {
-    e.stopPropagation();
-    if (!window.confirm('هل تريد حذف هذا الكتاب من المكتبة؟')) return;
-    setBusy(true);
-    try {
-      await deleteLibraryBook(user.id, bookId);
-      await loadData();
-    } catch (err) {
-      setError(err?.message || 'تعذّر حذف الكتاب');
-    } finally { setBusy(false); }
-  };
-
-  const handleDragOver = (e) => { e.preventDefault(); setIsDragging(true); };
-  const handleDragLeave = (e) => { e.preventDefault(); setIsDragging(false); };
-  const handleDrop = (e) => {
-    e.preventDefault();
-    setIsDragging(false);
-    if (e.dataTransfer.files && e.dataTransfer.files.length > 0) handleFileSelect(e.dataTransfer.files);
-  };
-
   const openProject = (projectId) => {
     touchProject(projectId).catch(() => {});
     navigate(`/workspace/${projectId}`);
@@ -235,9 +181,6 @@ export default function ProjectList() {
   const shuffleHero = () => setTempShuffleLine(getRandomLine());
 
   const filteredProjects = projects.filter(p => p.name.includes(searchQuery) || searchQuery === '');
-  const filteredLibrary = library.filter(b =>
-    b.title.includes(searchQuery) || (b.author && b.author.includes(searchQuery)) || searchQuery === ''
-  );
 
   const current = VISIONS.find(v => v.id === vision) || VISIONS[0];
   const avatarLetter = (user?.displayName || user?.username || '?')[0];
@@ -378,10 +321,13 @@ export default function ProjectList() {
                   </div>
 
                   {!creating && (
+                    <div className="lb-actions">
+                      <ImportButton onFile={setImportFile} />
                     <button className="pl-new-project-btn" onClick={() => setCreating(true)}>
                       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
                       مشروع جديد
                     </button>
+                    </div>
                   )}
 
                   {creating && (
@@ -428,6 +374,9 @@ export default function ProjectList() {
                             <span>{relTime(p.lastEdited)}</span>
                           </div>
                         </div>
+                        <button className="pl-card-exp" onClick={(e) => { e.stopPropagation(); setExporting(p); }} aria-label="تصدير" title="تصدير">
+                          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+                        </button>
                         <button className="pl-card-ren" onClick={(e) => startRename(p, e)} aria-label="إعادة تسمية">
                           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 20h9"></path><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path></svg>
                         </button>
@@ -441,71 +390,20 @@ export default function ProjectList() {
               </>
             )}
 
-            {tab === 'library' && (
-              <div className="pl-library-container">
-                <div
-                  className={`pl-add-strip ${isDragging ? 'dragging' : ''}`}
-                  onDragOver={handleDragOver}
-                  onDragLeave={handleDragLeave}
-                  onDrop={handleDrop}
-                >
-                  <div className="pl-strip-content">
-                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>
-                    <span>
-                      اسحب كتابًا إلى الرف أو{' '}
-                      <button className="pl-browse-link" onClick={() => fileInputRef.current?.click()} disabled={busy}>تصفّح</button>
-                    </span>
-                    <input type="file" ref={fileInputRef} className="pl-hidden-input" accept=".pdf,.epub,.txt" onChange={(e) => handleFileSelect(e.target.files)} />
-                  </div>
-                  <span className="pl-strip-note">أضف فقط ملفات لديك الحق في استخدامها</span>
-                </div>
-
-                {library.length === 0 && !isDragging ? (
-                  <div className="pl-library-empty-msg">رفّك فارغ، ابدأ بإضافة كتاب</div>
-                ) : (
-                  <>
-                    <div className="pl-lib-toolbar">
-                      <div className="pl-search-box">
-                        <svg className="pl-search-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
-                        <input type="text" placeholder="ابحث في الكتب…" value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} className="pl-search-input" />
-                      </div>
-                      <span className="pl-book-count">{getBookCountLabel(filteredLibrary.length)}</span>
-                    </div>
-
-                    <div className="pl-books-grid">
-                      {filteredLibrary.map(book => {
-                        const chips = [];
-                        if (book.type) chips.push({ label: book.type, type: 'type' });
-                        if (book.genres && Array.isArray(book.genres)) {
-                          book.genres.forEach(g => chips.push({ label: g.genre || g, type: 'genre' }));
-                        }
-                        return (
-                          <article key={book.id} className="pl-book-card">
-                            <div className="pl-book-cover">
-                              <span className="pl-cover-title">{book.title}</span>
-                              <button className="pl-book-del" onClick={(e) => handleDeleteBook(book.id, e)} aria-label="حذف الكتاب">
-                                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
-                              </button>
-                            </div>
-                            <div className="pl-book-info">
-                              <h3 className="pl-book-title">{book.title}</h3>
-                              {book.author && <p className="pl-book-author">{book.author}</p>}
-                              {chips.length > 0 && (
-                                <div className="pl-book-chips">
-                                  {chips.map((chip, idx) => <span key={idx} className={`pl-chip ${chip.type}`}>{chip.label}</span>)}
-                                </div>
-                              )}
-                            </div>
-                          </article>
-                        );
-                      })}
-                    </div>
-                  </>
-                )}
-              </div>
-            )}
+            {tab === 'library' && <LibraryPanel userId={user.id} onImport={setImportFile} reloadKey={importFile} />}
           </main>
         </div>
+
+        {exporting && <ExportProjectDialog project={exporting} onClose={() => setExporting(null)} />}
+        {importFile && (
+          <ImportDialog
+            file={importFile}
+            userId={user.id}
+            projects={projects}
+            onClose={() => setImportFile(null)}
+            onDone={(kind) => { loadData(); setTab(kind === 'library' ? 'library' : 'projects'); }}
+          />
+        )}
       </HelperGate>
     </div>
   );
