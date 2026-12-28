@@ -41,7 +41,7 @@ function ModelBanner({ model, onChange }) {
       ) : (
         <>
           <div>
-            <b>{model.state === 'failed' ? 'توقف تنزيل نموذج البحث' : 'ابحث في كتبك بالمعنى'}</b>
+            <b>{model.state === 'failed' ? 'توقف تنزيل نموذج البحث' : 'ابحث في كتبك بالمعنى، لا بالكلمات فقط'}</b>
             <p>{error || (model.state === 'failed'
               ? 'تحقق من الاتصال ثم تابع من حيث توقف.'
               : `يحتاج البحث إلى نموذج يُنزَّل مرة واحدة (${megabytes(model.total_bytes)} م.ب)، ثم يعمل على جهازك دون اتصال ولا تغادره كتبك.`)}</p>
@@ -113,12 +113,11 @@ export default function LibraryPanel({ userId, onImport, reloadKey }) {
     e.preventDefault();
     const text = query.trim();
     if (!text) return;
-    if (model?.state !== 'ready') { setProblems(['نزّل نموذج البحث أولًا لتبحث داخل الكتب.']); return; }
     const seq = ++searchSeq.current;
     setSearching(true); setProblems([]);
     try {
       const r = await searchLibrary(userId, text);
-      if (seq === searchSeq.current) setResults({ text, list: r });
+      if (seq === searchSeq.current) setResults({ text, ...r });
     } catch (err) { if (seq === searchSeq.current) setProblems([err?.message || 'تعذّر البحث']); }
     finally { if (seq === searchSeq.current) setSearching(false); }
   };
@@ -193,7 +192,7 @@ export default function LibraryPanel({ userId, onImport, reloadKey }) {
       {!searching && results && (
         <section className="lb-results" aria-label="نتائج البحث">
           <div className="lb-rhead">
-            <span>{results.list.length ? `الأقرب إلى «${results.text}»` : 'لا توجد مقاطع مجهَّزة للبحث بعد.'}</span>
+            <span>{results.list.length === 0 ? 'لا نتائج في كتبك.' : results.byMeaning ? `الأقرب إلى «${results.text}»` : `مقاطع فيها كلمات من «${results.text}»`}</span>
             <button type="button" className="lb-link" onClick={() => changeQuery('')}>العودة إلى الرف</button>
           </div>
           {results.list.map(r => (

@@ -23,7 +23,7 @@ export default function AssistantPanel({ currentText, paragraphIndex, onAccepted
     if (!currentText?.trim()) { setError('اكتب نصًا في المحرر أولًا، أو حدّد فقرة.'); return; }
     setLoading(true);
     try {
-      const found = await searchLibrary(user.id, currentText, 6);
+      const { list: found } = await searchLibrary(user.id, currentText, 6);
       setChosen(null);
       setSnippets(found.map(r => ({
         id: r.passage_id, text: r.text, title: r.title, author: r.author,
@@ -64,7 +64,7 @@ export default function AssistantPanel({ currentText, paragraphIndex, onAccepted
           </div>
         ) : (
           <>
-            <h3 style={{ fontSize: '18px', marginBottom: '14px' }}>{snippets.length ? 'مقاطع من كتبك قريبة من نصك' : 'لا توجد مقاطع مجهَّزة للبحث في مكتبتك بعد'}</h3>
+            <h3 style={{ fontSize: '18px', marginBottom: '14px' }}>{snippets.length ? 'مقاطع من كتبك قريبة من نصك' : 'لم نجد في مكتبتك مقاطع قريبة. أضف كتبًا ثم أعد المحاولة.'}</h3>
             <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', marginBottom: '14px' }}>
               {snippets.map(s => <SnippetCard key={s.id} snippet={s} selected={chosen?.id === s.id} onSelect={() => setChosen(s)} />)}
             </div>

@@ -50,7 +50,7 @@ export const searchLibrary = async (user, text, limit = 12) => {
   const r = await helperFetch('/library/search', {
     method: 'POST', body: { user_id: localUserIdFor(user), text: text.slice(0, 5000), limit }, timeoutMs: 90000
   });
-  return r.results;
+  return { list: r.results, byMeaning: r.by_meaning !== false };
 };
 
 export const getModel = () => helperFetch('/models/embedding');
