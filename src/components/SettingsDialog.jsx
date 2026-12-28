@@ -5,6 +5,7 @@ import { getSettings } from '../api/local';
 import { toArabicDigits, getRelativeTime } from '../utils';
 import { DEFAULT_FONT_PREFS, saveFontPrefs } from '../fonts';
 import ConfirmDialog from './ConfirmDialog';
+import Dialog from './Dialog';
 
 const Seg = ({ label, value, options, onPick }) => (
   <div style={{ marginBottom: 18 }}>
@@ -85,17 +86,8 @@ export default function SettingsDialog({ onClose }) {
   };
 
   return (
-    <div style={{ position: 'fixed', inset: 0, zIndex: 250, background: 'var(--scrim)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20 }}>
-      <div className="reader" style={{ maxWidth: 640 }} role="dialog" aria-modal="true" aria-label="الإعدادات">
-        <div className="reader-head">
-          <div>
-            <div className="reader-title">الإعدادات</div>
-            <div className="reader-meta">تُحفظ على هذا الجهاز لحسابك</div>
-          </div>
-          <button type="button" className="reader-close" onClick={onClose}>إغلاق</button>
-        </div>
-
-        <div className="reader-body" style={{ paddingBottom: 44 }}>
+    <>
+      <Dialog wide title="الإعدادات" note="تُحفظ على هذا الجهاز لحسابك" onClose={onClose}>
           {error && <div className="warning" role="alert">{error}</div>}
           {message && <div className="page-banner" style={{ marginTop: 0, marginBottom: 20 }} role="status">{message}</div>}
 
@@ -178,8 +170,7 @@ export default function SettingsDialog({ onClose }) {
               </p>
             </>
           )}
-        </div>
-      </div>
+      </Dialog>
 
       <ConfirmDialog
         open={!!confirmReq}
@@ -190,6 +181,6 @@ export default function SettingsDialog({ onClose }) {
         onConfirm={() => { const r = confirmReq; setConfirmReq(null); r?.onConfirm?.(); }}
         onCancel={() => setConfirmReq(null)}
       />
-    </div>
+    </>
   );
 }

@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import '../styles/library.css';
 
 /* The library's window: Escape or a click outside closes it. */
 export default function Dialog({ title, note, wide = false, locked = false, onClose, children, footer }) {
