@@ -4,7 +4,7 @@
    Every helper request carries targetAddressSpace:'loopback'.
    ============================================================ */
 
-export const HELPER_BASE = 'http://127.0.0.1:8731';
+const HELPER_BASE = 'http://127.0.0.1:8731';
 const TIMEOUT_MS = 3000;
 
 export class HelperError extends Error {

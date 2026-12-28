@@ -2,7 +2,7 @@ import { useState, useEffect, useRef } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useApp } from '../context/AppContext';
 import { useTheme, VISIONS } from '../theme';
-import { verifyEmail, resendVerification } from '../api';
+import { verifyEmail, resendVerification } from '../api/auth';
 import { readPending, clearPending } from '../api/session';
 import { toArabicDigits } from '../utils';
 import '../styles/login.css';

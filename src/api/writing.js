@@ -18,8 +18,12 @@ export const findEchoes = async (nodeId, paragraphs, isCurrent, onUpdate) => {
     });
     if (!isCurrent()) return;
     onUpdate(Object.fromEntries(r.echoes.map(e => [e.paragraph, {
-      id: `${e.node_id}-${e.index}`, text: e.text, source: `${e.project_title} · ${e.name}`, source_type: 'project', nodeId: e.node_id
+      id: `${e.node_id}-${e.index}`, text: e.text, source: `${e.project_title} · ${e.name}`
     }])));
     pending = r.pending;
   }
 };
+
+/* No labels until the real classifier is in the helper: an invented label on
+   the writer's own text is worse than none. */
+export const classifyParagraphs = async () => [];

@@ -13,8 +13,7 @@ const SnippetCard = ({ snippet, selected, onSelect }) => {
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'start', marginBottom: '8px' }}>
         <div style={{ fontSize: '13px', color: 'var(--text-muted)' }}>
           {snippet.source}
-          {snippet.source_type === 'project' && ' · من كتابتك'}
-          {snippet.source_type === 'library' && ' · من المكتبة'}
+          {snippet.fromLibrary ? ' · من المكتبة' : ' · من كتابتك'}
         </div>
       </div>
       
@@ -23,8 +22,7 @@ const SnippetCard = ({ snippet, selected, onSelect }) => {
         lineHeight: '1.8',
         padding: '8px',
         background: 'var(--bg-cream)',
-        borderRadius: '6px',
-        fontStyle: snippet.is_generated ? 'italic' : 'normal'
+        borderRadius: '6px'
       }}>
         {snippet.text}
       </div>
@@ -38,7 +36,7 @@ const SnippetCard = ({ snippet, selected, onSelect }) => {
             style={{ cursor: 'pointer' }}
           />
           <span style={{ fontSize: '13px', color: 'var(--text-muted)' }}>
-            {snippet.is_generated ? 'نص مولّد' : 'نص مقتبس'}
+            نص مقتبس
           </span>
         </div>
       )}

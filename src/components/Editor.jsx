@@ -1,6 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
-import { classifyParagraphs } from '../api';
-import { findEchoes } from '../api/writing';
+import { classifyParagraphs, findEchoes } from '../api/writing';
 import { splitParagraphs } from '../utils';
 import ClassifierBadge from './ClassifierBadge';
 import LinkPreview from './LinkPreview';

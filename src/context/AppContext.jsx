@@ -1,6 +1,6 @@
 import { createContext, useState, useContext, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { deviceLogin, register as apiRegister, renewLease, revokeLease } from '../api/authApi';
+import { deviceLogin, register as apiRegister, renewLease, revokeLease } from '../api/auth';
 import {
   readSession,
   writeSession,
@@ -13,7 +13,7 @@ import {
   getPlatform,
   readPending
 } from '../api/session';
-import { saveLocalProfile, listLocalProfiles, ensureLocalSeed } from '../api/localApi';
+import { saveLocalProfile, listLocalProfiles } from '../api/local';
 import { linkLocalUser, readHelperLink, toCloudUserId, arabicForCode } from '../api/helper';
 
 const AppContext = createContext();
@@ -179,7 +179,7 @@ export const AppProvider = ({ children }) => {
   const ms = Date.parse(res.expires_at);
 
   const pending = readPending();
-  const profiles = await listLocalProfiles().catch(() => []);
+  const profiles = listLocalProfiles();
   const known = profiles.find(p => p.username === username);
 
   const displayName =
@@ -223,15 +223,7 @@ export const AppProvider = ({ children }) => {
 
   writeSession(sess);
 
-  await ensureLocalSeed(username, displayName).catch(() => {});
-
-  await saveLocalProfile({
-    cloudUserId: username,
-    username,
-    displayName,
-    leaseToken: res.token,
-    expiresAt: ms
-  }).catch(() => {});
+  saveLocalProfile({ username, displayName, expiresAt: ms });
 
   setUser({
     id: username,

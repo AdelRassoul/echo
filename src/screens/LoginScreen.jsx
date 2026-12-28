@@ -2,7 +2,8 @@ import { useState, useEffect, useRef, useId } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useApp } from '../context/AppContext';
 import { useTheme, VISIONS } from '../theme';
-import { register, listLocalProfiles } from '../api';
+import { register } from '../api/auth';
+import { listLocalProfiles } from '../api/local';
 import { readPending, writePending, getDeviceName } from '../api/session';
 import { toArabicDigits } from '../utils';
 import '../styles/login.css';
@@ -84,16 +85,10 @@ export default function LoginScreen() {
   const [info, setInfo] = useState(location.state?.verified ? 'تم التحقق من بريدك. سجّل الدخول الآن.' : '');
   const [busy, setBusy] = useState(false);
   const [slow, setSlow] = useState(false);
-  const [profiles, setProfiles] = useState([]);
+  const [profiles] = useState(listLocalProfiles);
   const [leafOpen, setLeafOpen] = useState(false);
 
   const visionRef = useRef(null);
-
-  useEffect(() => {
-    let alive = true;
-    listLocalProfiles().then(p => { if (alive) setProfiles(p); }).catch(() => {});
-    return () => { alive = false; };
-  }, []);
 
   useEffect(() => {
     if (!busy) { setSlow(false); return; }

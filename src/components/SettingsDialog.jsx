@@ -1,9 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useApp } from '../context/AppContext';
-import {
-  listDevices, revokeDevice, renameDevice,
-  listBackups, createBackup, restoreBackup
-} from '../api';
+import { listDevices, revokeDevice, renameDevice } from '../api/devices';
+import { getSettings } from '../api/local';
 import { toArabicDigits, getRelativeTime } from '../utils';
 import { DEFAULT_FONT_PREFS, saveFontPrefs } from '../fonts';
 import ConfirmDialog from './ConfirmDialog';
@@ -32,10 +30,7 @@ export default function SettingsDialog({ onClose }) {
 
   const [prefs, setPrefs] = useState({ ...DEFAULT_FONT_PREFS, classifierMode: 'local' });
   const [devices, setDevices] = useState([]);
-  const [backups, setBackups] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [passphrase, setPassphrase] = useState('');
-  const [restorePass, setRestorePass] = useState('');
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
   const [confirmReq, setConfirmReq] = useState(null);
@@ -45,10 +40,8 @@ export default function SettingsDialog({ onClose }) {
   useEffect(() => {
     (async () => {
       try {
-        const { getSettings } = await import('../api');
-        const [s, d, b] = await Promise.all([getSettings(user.id), listDevices(), listBackups()]);
-        setPrefs({ ...DEFAULT_FONT_PREFS, ...s });
-        setDevices(d); setBackups(b);
+        setPrefs({ ...DEFAULT_FONT_PREFS, ...getSettings(user.id) });
+        setDevices(await listDevices());
       } catch { setError('تعذّر تحميل الإعدادات'); }
       finally { setLoading(false); }
     })();
@@ -89,29 +82,6 @@ export default function SettingsDialog({ onClose }) {
       setDevices(prev => prev.map(d => (d.id === device.id ? { ...d, device_name: name } : d)));
       setRenaming(null); setRenameVal('');
     } catch { setError('تعذّر تغيير الاسم'); }
-  };
-
-  const handleBackup = async () => {
-    if (!passphrase) { setError('أدخل عبارة المرور أولًا'); return; }
-    try {
-      await createBackup(passphrase);
-      setPassphrase(''); setMessage('تم إنشاء النسخة الاحتياطية');
-      setBackups(await listBackups());
-    } catch (err) { setError(err.message); }
-  };
-
-  const handleRestore = (backup) => {
-    if (!restorePass) { setError('أدخل عبارة المرور أولًا'); return; }
-    setConfirmReq({
-      title: 'استعادة نسخة احتياطية',
-      body: 'ستُستبدل بيانات هذا الجهاز بمحتوى النسخة المختارة.',
-      confirmLabel: 'استعادة',
-      danger: false,
-      onConfirm: async () => {
-        try { await restoreBackup(backup.id, restorePass); setMessage('تمت الاستعادة'); setRestorePass(''); }
-        catch (err) { setError(err.message); }
-      }
-    });
   };
 
   return (
@@ -203,32 +173,9 @@ export default function SettingsDialog({ onClose }) {
               ))}
 
               <h3 style={{ fontSize: 17, fontWeight: 700, margin: '32px 0 10px' }}>نسخ احتياطي مشفّر</h3>
-              <p style={{ fontSize: 13, color: 'var(--clay)', marginBottom: 12 }}>
-                إذا فقدت عبارة المرور فلن يمكن استرجاع النسخة
+              <p style={{ fontSize: 13, color: 'var(--ink-faint)' }}>
+                قيد الإعداد. حتى ذلك الحين، احفظ نسخة من مشاريعك وكتبك بزر «تصدير».
               </p>
-              <div style={{ display: 'flex', gap: 10 }}>
-                <input type="password" value={passphrase} onChange={(e) => setPassphrase(e.target.value)} placeholder="عبارة المرور" style={{ flex: 1 }} />
-                <button type="button" className="compose-btn" style={{ background: 'var(--indigo)', color: 'var(--on-indigo)', padding: '11px 20px', borderRadius: 10 }} onClick={handleBackup}>
-                  إنشاء نسخة
-                </button>
-              </div>
-
-              {backups.length > 0 && (
-                <div style={{ marginTop: 18 }}>
-                  {backups.map(b => (
-                    <div key={b.id} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '12px 2px', borderBottom: '1px solid var(--rule)' }}>
-                      <div style={{ flex: 1, minWidth: 0 }}>
-                        <div style={{ fontSize: 14, fontWeight: 600, color: 'var(--ink)' }}>{getRelativeTime(b.created_at)}</div>
-                        <div style={{ fontSize: 12.5, color: 'var(--ink-faint)', marginTop: 2 }}>
-                          {toArabicDigits((b.size / 1024 / 1024).toFixed(1))} م.ب · مشفّرة
-                        </div>
-                      </div>
-                      <input type="password" value={restorePass} onChange={(e) => setRestorePass(e.target.value)} placeholder="عبارة المرور" style={{ width: 140, fontSize: 13 }} />
-                      <button type="button" className="compose-link" onClick={() => handleRestore(b)}>استعادة</button>
-                    </div>
-                  ))}
-                </div>
-              )}
             </>
           )}
         </div>

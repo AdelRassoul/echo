@@ -1,4 +1,4 @@
-import { getSettings, updateSettings } from './api';
+import { getSettings, updateSettings } from './api/local';
 
 export const DEFAULT_FONT_PREFS = { editorFont: 'naskh', editorSize: 20, editorLine: 2 };
 
@@ -9,7 +9,7 @@ export function applyFontPrefs(p) {
   r.style.setProperty('--ed-line', String(p.editorLine));
 }
 
-export function normalizePrefs(settings) {
+function normalizePrefs(settings) {
   return {
     editorFont: settings?.editorFont === 'sans' ? 'sans' : 'naskh',
     editorSize: [18, 20, 22, 24].includes(settings?.editorSize) ? settings.editorSize : 20,
@@ -19,7 +19,7 @@ export function normalizePrefs(settings) {
 
 export async function loadFontPrefs(cloudUserId) {
   try {
-    const s = await getSettings(cloudUserId);
+    const s = getSettings(cloudUserId);
     const p = normalizePrefs(s);
     applyFontPrefs(p);
     return p;
@@ -30,7 +30,7 @@ export async function loadFontPrefs(cloudUserId) {
 }
 
 export async function saveFontPrefs(cloudUserId, patch) {
-  const s = await updateSettings(cloudUserId, patch);
+  const s = updateSettings(cloudUserId, patch);
   const p = normalizePrefs(s);
   applyFontPrefs(p);
   return p;

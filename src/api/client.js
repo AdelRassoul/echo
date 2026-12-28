@@ -13,15 +13,13 @@
  * @typedef {{message: string, new_expires_at: string}} RenewResult
  */
 
-export const API_LOCAL = 'http://127.0.0.1:8000';
-export const API_PROD = 'https://echo-backend-p65q.onrender.com';
+const API_PROD = 'https://echo-backend-p65q.onrender.com';
 
 const envBase = typeof import.meta !== 'undefined' ? import.meta.env?.VITE_API_URL : undefined;
-export const API_BASE = envBase || API_PROD;
-console.log('[echo] API base:', API_BASE);
+const API_BASE = envBase || API_PROD;
 
 /** Generous: Render free tier can take ~50s to wake. */
-export const DEFAULT_TIMEOUT_MS = 70_000;
+const DEFAULT_TIMEOUT_MS = 70_000;
 
 export class ApiError extends Error {
   /**

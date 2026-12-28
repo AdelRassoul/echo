@@ -10,7 +10,7 @@ import { loadFontPrefs } from '../fonts';
 import DeskBar from '../components/DeskBar';
 import FileTree from '../components/FileTree';
 import Editor from '../components/Editor';
-import TabsBar from '../components/TabsBar2';
+import TabsBar from '../components/TabsBar';
 import SnapshotsSidebar from '../components/SnapshotsSidebar';
 import NewFileDialog from '../components/NewFileDialog';
 import AssistantPanel from '../components/AssistantPanel';
@@ -466,7 +466,7 @@ export default function Workspace() {
                   <button type="button" className="side-link" style={{ color: 'var(--ink-soft)', textAlign: 'start' }} onClick={() => setShowAnalysis(v => !v)}>
                     {showAnalysis ? 'إخفاء تحليل المشروع' : 'تحليل المشروع'}
                   </button>
-                  {showAnalysis && <ProjectAnalysis projectId={projectId} />}
+                  {showAnalysis && <ProjectAnalysis />}
                 </div>
               </div>
             ) : (
@@ -548,7 +548,6 @@ export default function Workspace() {
 
       {assistantOpen && (
         <AssistantPanel
-          nodeId={activeId}
           currentText={selection.text || content}
           paragraphIndex={selection.paragraphIndex}
           onAccepted={handleAccepted}

@@ -130,14 +130,6 @@ export const renameNode = async (projectId, nodeId, newName) => {
   return mapMeta(n);
 };
 
-/* PUT /nodes/{id} — move and/or reorder. */
-export const moveNode = async (projectId, nodeId, newParentId, position) => {
-  const body = { parent_id: parentOf(newParentId) };
-  if (Number.isInteger(position)) body.position = position;
-  const n = await helperFetch(`/nodes/${num(nodeId)}`, { method: 'PUT', body });
-  return mapMeta(n);
-};
-
 /* DELETE /nodes/{id} — server cascades children, snapshots and files. */
 export const deleteNode = async (projectId, nodeId) => {
   const id = num(nodeId);
@@ -192,14 +184,4 @@ export const saveNodeContent = async (projectId, nodeId, content) => {
     e.freshRevision = fresh?.revision ?? null;
     throw e;
   }
-};
-
-/* PUT /nodes/{id}/content — link target. */
-export const setNodeUrl = async (projectId, nodeId, url) => {
-  const r = await helperFetch(`/nodes/${num(nodeId)}/content`, {
-    method: 'PUT',
-    body: { url: String(url || '') }
-  });
-  rememberBase(nodeId, r?.revision);
-  return { updatedAt: toMs(r?.updated_at) };
 };
