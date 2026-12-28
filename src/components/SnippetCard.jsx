@@ -1,5 +1,3 @@
-import { toArabicDigits } from '../utils';
-
 const SnippetCard = ({ snippet, selected, onSelect }) => {
   return (
     <div 
@@ -15,12 +13,9 @@ const SnippetCard = ({ snippet, selected, onSelect }) => {
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'start', marginBottom: '8px' }}>
         <div style={{ fontSize: '13px', color: 'var(--text-muted)' }}>
           {snippet.source}
-          {snippet.source_type === 'project' && ' · مشروع سابق'}
+          {snippet.source_type === 'project' && ' · من كتابتك'}
           {snippet.source_type === 'library' && ' · من المكتبة'}
         </div>
-        <span className="badge badge-teal" style={{ fontSize: '12px' }}>
-          {toArabicDigits(Math.round(snippet.similarity * 100))}٪ تشابه
-        </span>
       </div>
       
       <div style={{ 

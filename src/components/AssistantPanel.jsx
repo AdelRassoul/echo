@@ -1,7 +1,8 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useApp } from '../context/AppContext';
-import { listAssistantActions, findSimilarSnippets, generateText, recommendBooks, findWebSnippet, dismissSuggestion, markSuggestionRegenerated } from '../api';
+import { listAssistantActions, generateText, recommendBooks, findWebSnippet, dismissSuggestion, markSuggestionRegenerated } from '../api';
+import { searchLibrary } from '../api/library';
 import SnippetCard from './SnippetCard';
 import BookRecommendation from './BookRecommendation';
 
@@ -36,12 +37,16 @@ const AssistantPanel = ({ nodeId, currentText, paragraphIndex, onAccepted, onClo
         const [b, w] = await Promise.all([recommendBooks(currentText), findWebSnippet(currentText)]);
         setBooks(b); setWeb(w);
       } else if (a.id === 'library_inspiration' || (a.id === 'complete_text' && withSnippet)) {
-        setSnippets(await findSimilarSnippets(currentText, { scope: 'all' }));
+        const found = await searchLibrary(user.id, currentText, 6);
+        setSnippets(found.map(r => ({
+          id: r.passage_id, text: r.text, title: r.title, author: r.author,
+          source: [r.title, r.author, r.chapter].filter(Boolean).join(' · '), source_type: 'library', is_generated: 0
+        })));
       } else {
         const g = await generateText(a.id, currentText);
         setSuggestion(g); setEditedText(g.text);
       }
-    } catch { setError('حدث خطأ في تنفيذ الإجراء'); }
+    } catch (err) { setAction(null); setError(err?.message || 'حدث خطأ في تنفيذ الإجراء'); }
     finally { setLoading(false); }
   };
 
@@ -79,6 +84,13 @@ const AssistantPanel = ({ nodeId, currentText, paragraphIndex, onAccepted, onClo
       onClose();
     } catch (err) { setError(err.message || 'حدث خطأ في القبول'); }
     finally { setLoading(false); }
+  };
+
+  /* The passage goes in word for word, always with its source. */
+  const insertQuote = () => {
+    const source = [chosen.title, chosen.author].filter(Boolean).join('، ');
+    onAccepted(`«${chosen.text.replace(/\n+/g, ' ')}» (${source})`, { paragraphIndex, source: chosen.source, isGenerated: 0 });
+    onClose();
   };
 
   const dismiss = async () => {
@@ -146,7 +158,9 @@ const AssistantPanel = ({ nodeId, currentText, paragraphIndex, onAccepted, onClo
               ))}
             </div>
             <div style={{ display: 'flex', gap: '10px' }}>
-              <button className="btn-primary" style={{ flex: 1, padding: '12px' }} disabled={!chosen} onClick={generateFromSnippet}>استخدم</button>
+              {action.id === 'library_inspiration'
+                ? <button className="btn-primary" style={{ flex: 1, padding: '12px' }} disabled={!chosen} onClick={insertQuote}>أدرج كاقتباس مع المصدر</button>
+                : <button className="btn-primary" style={{ flex: 1, padding: '12px' }} disabled={!chosen} onClick={generateFromSnippet}>استخدم</button>}
               <button className="btn-secondary" style={{ flex: 1, padding: '12px' }} onClick={reset}>رجوع</button>
             </div>
           </div>

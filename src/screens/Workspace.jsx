@@ -501,6 +501,7 @@ export default function Workspace() {
             />
 
             <Editor
+              projectId={projectId}
               node={node}
               content={content}
               onChange={handleChange}

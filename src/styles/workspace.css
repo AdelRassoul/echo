@@ -340,3 +340,15 @@
 /* --- word-level compare marks, monochrome --- */
 .compare-text .cmp-del { text-decoration: line-through; text-decoration-thickness: 1px; opacity: .55; }
 .compare-text .cmp-ins { background: var(--soft, #1B1C20); border-radius: 3px; box-shadow: 0 0 0 2px var(--soft, #1B1C20); }
+
+/* --- word suggestions --- */
+.ws-page .page{position:relative}
+.ws-page .ws-words{
+  position:absolute;z-index:5;transform:translateX(-100%);display:flex;gap:2px;padding:4px;margin-top:4px;
+  background:var(--panel);border:1px solid var(--fb);border-radius:12px;box-shadow:0 6px 20px rgba(0,0,0,.18);white-space:nowrap
+}
+.ws-page .ws-words button{display:flex;align-items:center;gap:8px;background:none;border:0;border-radius:8px;padding:4px 12px;color:var(--text);font:400 19px/1.7 'Amiri',serif;cursor:pointer}
+.ws-page .ws-words button:hover,.ws-page .ws-words button[aria-selected="true"]{background:var(--soft)}
+.ws-page .ws-words kbd{font:400 11px 'Readex Pro',sans-serif;color:var(--muted);border:1px solid var(--fb);border-radius:6px;padding:1px 6px}
+.ws-page .ws-suggest{background:none;border:0;color:var(--muted);font:400 13px 'Readex Pro',sans-serif;cursor:pointer;padding:8px 10px;border-radius:8px;flex:none}
+.ws-page .ws-suggest:hover{color:var(--text);background:var(--soft)}

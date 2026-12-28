@@ -111,32 +111,9 @@ export const setClassifierMode = async (cloudUserId, mode) => {
 
 // === CLASSIFIER ===
 
-export const classifyParagraphs = async (nodeId, paragraphs = null) => {
-  await delay();
-  const data = loadLocalData();
-  const node = Object.values(data.nodes).flat().find(n => n.id === nodeId);
-
-  const list = paragraphs ?? (node?.content || '').split(/\n\s*\n|\n/);
-  const MIN_LENGTH = 20;
-
-  return list.map((text, index) => {
-    const trimmed = text.trim();
-    const base = { para_index: index, para_hash: 'ph_' + Math.abs(trimmed.split('').reduce((a, c) => ((a << 5) - a) + c.charCodeAt(0), 0)).toString(36), text: trimmed };
-
-    if (trimmed.length < MIN_LENGTH) {
-      return { ...base, label: null, confidence: 0, certainty: null };
-    }
-
-    const isDialogue = /["«»]|قال|قالت|أجاب|ابتسمت وقالت/.test(trimmed);
-    const lines = text.split('\n').length;
-    const isPoem = (lines >= 2 && trimmed.length < 220) || /والفجرُ|والصبحُ|والكونُ/.test(trimmed);
-
-    if (isDialogue) return { ...base, label: 'حوار', confidence: 0.9, certainty: 'confident' };
-    if (isPoem) return { ...base, label: 'قصيدة', confidence: 0.7, certainty: 'likely' };
-    if (trimmed.length > 120) return { ...base, label: 'سرد', confidence: 0.5, certainty: 'uncertain' };
-    return { ...base, label: null, confidence: 0, certainty: null };
-  });
-};
+/* No labels until the real classifier is in the helper: an invented label on
+   the writer's own text is worse than none. */
+export const classifyParagraphs = async () => [];
 
 export const analyzeProject = async (projectId) => {
   await delay();
@@ -203,41 +180,6 @@ export const listAssistantActions = async () => {
     { id: 'alternative_phrasing', label: 'ولّد صيغة بديلة', icon: '✨' },
     { id: 'complete_text', label: 'أكمل النص', icon: '✍️' }
   ];
-};
-
-export const findSimilarSnippets = async (text, options = {}) => {
-  await delay();
-  const scope = options.scope || 'all';
-  
-  // Mock snippets
-  const snippets = [
-    {
-      id: 'snip1',
-      text: 'كانت الشمس تميل نحو المغيب، تلقي بظلالها الطويلة على أزقة المدينة العتيقة، وكل خطوة ترفع غبار الذكريات.',
-      source: 'رحلة الغروب',
-      source_type: 'project',
-      similarity: 0.92,
-      is_generated: 0
-    },
-    {
-      id: 'snip2',
-      text: 'والفجرُ يقبلُ من عينيكِ، والصبحُ يسكرُ من خديكِ، والكونُ يضيقُ إذا خلونا، والكونُ يتسعُ إذا أتيناه.',
-      source: 'ذاكرة الماء',
-      source_type: 'library',
-      similarity: 0.87,
-      is_generated: 0
-    },
-    {
-      id: 'snip3',
-      text: 'استيقظت المدينة ببطء، والشمس تستأذن الفجر قبل أن تشرق.',
-      source: 'ظلال المدينة',
-      source_type: 'project',
-      similarity: 0.78,
-      is_generated: 0
-    }
-  ];
-  
-  return snippets.sort((a, b) => b.similarity - a.similarity);
 };
 
 export const generateText = async (action, text, snippet = null) => {
@@ -313,29 +255,6 @@ export const markSuggestionRegenerated = async (suggestionId) => {
   data.suggestions.push({ id: suggestionId || generateId(), outcome: 'regenerated', created_at: Date.now() });
   saveLocalData(data);
   return { success: true };
-};
-
-// === SELF-ECHO ===
-
-export const findSelfEcho = async (nodeId, paragraphText) => {
-  await delay();
-  const text = (paragraphText || '').trim();
-  if (text.length < 20) return { has_echo: false };
-
-  if (/الشمس|الفجر|المدينة|الذكريات/.test(text)) {
-    return {
-      has_echo: true,
-      snippet: {
-        id: 'echo_' + nodeId,
-        text: 'كانت الشمس تميل نحو المغيب، تلقي بظلالها الطويلة على أزقة المدينة العتيقة.',
-        source: 'ظلال المدينة · الفصل الأول',
-        source_type: 'project',
-        similarity: 0.86,
-        is_generated: 0
-      }
-    };
-  }
-  return { has_echo: false };
 };
 
 // === SETTINGS (merge) ===
