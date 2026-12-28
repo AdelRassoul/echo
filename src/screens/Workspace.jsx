@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { getTree, getNode, createNode, deleteNode, renameNode, attachFileToNode, siblingNames, saveNodeContent, uploadNodeFile, fetchNodeFile } from '../api/nodes';
+import { getTree, getNode, createNode, deleteNode, renameNode, attachFileToNode, siblingNames, saveNodeContent, rememberBase, uploadNodeFile, fetchNodeFile } from '../api/nodes';
 import { createSnapshot } from '../api/snapshots';
 import { getOpenTabs, openTab, closeTab, setActiveTab } from '../api/tabs';
 import { listProjects } from '../api/projects';
@@ -17,7 +17,7 @@ import AssistantPanel from '../components/AssistantPanel';
 import ProjectAnalysis from '../components/ProjectAnalysis';
 import EchoDialog from '../components/EchoDialog';
 import ConfirmDialog from '../components/ConfirmDialog';
-import HelperGate from '../components/HelperGate';
+import HelperGate, { useHelper } from '../components/HelperGate';
 import '../styles/workspace.css';
 
 const PANES_KEY = 'echo_panes';
@@ -54,7 +54,6 @@ export default function Workspace() {
   const [tabIds, setTabIds] = useState([]);
   const [activeId, setActiveId] = useState(null);
   const [node, setNode] = useState(null);
-  const [content, setContent] = useState('');
   const [selection, setSelection] = useState({ text: '', paragraphIndex: null });
   const [saveStatus, setSaveStatus] = useState('idle');
   const [loading, setLoading] = useState(true);
@@ -66,20 +65,55 @@ export default function Workspace() {
   const [assistantOpen, setAssistantOpen] = useState(false);
   const [showAnalysis, setShowAnalysis] = useState(false);
   const [echoSnippet, setEchoSnippet] = useState(null);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [reloadKey, setReloadKey] = useState(0);
+  const [, setTextVersion] = useState(0);
   const [snapshotKey, setSnapshotKey] = useState(0);
   const [confirmReq, setConfirmReq] = useState(null);
 
   const cache = useRef(new Map());
   const previewUrls = useRef({});
-  const saveTimer = useRef(null);
   const activeRef = useRef(null);
   activeRef.current = activeId;
+  const loadSeq = useRef(0);
+  const { status: helperStatus } = useHelper();
+
+  /* The editor always shows the text cached under the open file's own id, so
+     one file's text can never appear, or be saved, under another file. */
+  const content = activeId === null ? '' : (cache.current.get(activeId) ?? '');
+  const setText = (id, text) => {
+    cache.current.set(id, text);
+    setTextVersion(v => v + 1);
+  };
+
+  /* ---- autosave: everything is keyed by file id ---- */
+  const pending = useRef(new Map());   // id -> text not saved yet
+  const timers = useRef(new Map());    // id -> debounce timer
+  const saving = useRef(new Map());    // id -> promise of the running save
 
   /* Blob URLs are owned here and released on unmount. */
   useEffect(() => () => {
     Object.values(previewUrls.current).forEach(u => { try { URL.revokeObjectURL(u); } catch { /* ignore */ } });
     previewUrls.current = {};
   }, []);
+
+  /* Leaving the project saves at once; closing the browser tab warns first. */
+  useEffect(() => {
+    const warn = (e) => {
+      if (pending.current.size === 0 && saving.current.size === 0) return;
+      saveAll();
+      e.preventDefault();
+    };
+    window.addEventListener('beforeunload', warn);
+    return () => { window.removeEventListener('beforeunload', warn); saveAll(); };
+  }, []);
+
+  /* The helper is back: save what was typed meanwhile, reload if needed. */
+  useEffect(() => {
+    if (helperStatus !== 'ok') return;
+    saveAll();
+    if (loadFailed) setReloadKey(k => k + 1);
+  }, [helperStatus]);
 
   const setPane = (key, value) => {
     setPanes(prev => {
@@ -93,6 +127,7 @@ export default function Workspace() {
     let alive = true;
     (async () => {
       setLoading(true);
+      setLoadFailed(false);
       try {
         const [nodes, tabs, projects] = await Promise.all([
           getTree(projectId), getOpenTabs(projectId), listProjects(user?.id)
@@ -103,29 +138,35 @@ export default function Workspace() {
         const col = {};
         nodes.forEach(n => { if (n.type === 'folder') col[n.id] = n.isExpanded === false; });
         setCollapsed(col);
-        setTabIds(tabs.map(t => t.nodeId));
-        const active = tabs.find(t => t.isActive) || tabs[0];
-        if (active) await loadNode(active.nodeId, nodes);
+        const openTabs = tabs.filter(t => nodes.some(n => n.id === t.nodeId));
+        setTabIds(openTabs.map(t => t.nodeId));
+        const active = openTabs.find(t => t.isActive) || openTabs[0];
+        if (active) await loadNode(nodes.find(n => n.id === active.nodeId));
         if (user?.id) await loadFontPrefs(user.id);
-      } catch { if (alive) setError('تعذّر تحميل مساحة العمل'); }
+      } catch { if (alive) { setLoadFailed(true); setError('تعذّر تحميل مساحة العمل'); } }
       finally { if (alive) setLoading(false); }
     })();
     return () => { alive = false; };
-  }, [projectId]);
+  }, [projectId, reloadKey]);
 
-  const loadNode = async (id, nodesOverride) => {
-    const list = nodesOverride || tree;
-    const n = list.find(x => x.id === id) || await getNode(projectId, id);
-    setNode(n || null);
-    setActiveId(id);
-    if (cache.current.has(id)) {
-      setContent(cache.current.get(id));
-    } else {
-      const full = n?.content !== undefined ? n : await getNode(projectId, id);
-      const text = full?.content || '';
-      cache.current.set(id, text);
-      setContent(text);
+  /* The file, its id and its text switch together, once the text is here. If
+     another file is opened meanwhile, the late answer is dropped. */
+  const loadNode = async (n, { fresh = false } = {}) => {
+    const seq = ++loadSeq.current;
+    const id = n.id;
+    if (activeRef.current !== null && activeRef.current !== id) saveNow(activeRef.current);
+
+    let shown = n;
+    if (fresh || !cache.current.has(id) || (n.type === 'link' && !n.url)) {
+      const full = await getNode(projectId, id);
+      if (fresh || !cache.current.has(id)) cache.current.set(id, full.content || '');
+      if (seq !== loadSeq.current) return;
+      shown = { ...n, url: full.url ?? n.url };
     }
+    setNode(shown);
+    setActiveId(id);
+    setTextVersion(v => v + 1);
+    setSaveStatus(pending.current.has(id) || saving.current.has(id) ? 'saving' : 'idle');
     setSelection({ text: '', paragraphIndex: null });
 
     /* Stored pdf/png: fetch the bytes over loopback and view them as a blob. */
@@ -144,63 +185,112 @@ export default function Workspace() {
     } else {
       setActiveTab(projectId, n.id).catch(() => {});
     }
-    await loadNode(n.id);
+    try { await loadNode(n); }
+    catch (err) { setError(err?.message || 'تعذّر فتح الملف'); }
   };
 
   const closeTabHere = async (nodeId) => {
+    saveNow(nodeId);
     const tabs = await getOpenTabs(projectId);
     const tab = tabs.find(t => t.nodeId === nodeId);
     if (tab) closeTab(projectId, tab.id).catch(() => {});
-    setTabIds(prev => {
-      const next = prev.filter(id => id !== nodeId);
-      if (activeRef.current === nodeId) {
-        const fallback = next[Math.max(0, prev.indexOf(nodeId) - 1)] || null;
-        if (fallback) loadNode(fallback);
-        else { setActiveId(null); setNode(null); setContent(''); }
-      }
-      return next;
-    });
+
+    const next = tabIds.filter(id => id !== nodeId);
+    setTabIds(next);
+    if (activeRef.current !== nodeId) return;
+    const fallback = tree.find(n => n.id === next[Math.max(0, tabIds.indexOf(nodeId) - 1)]);
+    if (fallback) openNodeText(fallback);
+    else { loadSeq.current++; setActiveId(null); setNode(null); }
   };
+
+  const openNodeText = (n) => loadNode(n).catch(err => setError(err?.message || 'تعذّر فتح الملف'));
 
   const toggleFolder = (id) => setCollapsed(prev => ({ ...prev, [id]: !prev[id] }));
 
-  const flushSave = async (value) => {
-    if (!activeRef.current) return;
-    const id = activeRef.current;
-    try {
-      await saveNodeContent(projectId, id, value);
-      setSaveStatus('saved');
-    } catch (err) {
-      setSaveStatus('idle');
-      if (err?.code === 'stale_write' && typeof err?.freshContent === 'string') {
-        cache.current.set(id, err.freshContent);
-        if (activeRef.current === id) setContent(err.freshContent);
-        setBanner(err.message);
-      } else {
-        setError(err?.message || 'تعذّر الحفظ');
-      }
-    }
+  const clearTimer = (id) => {
+    clearTimeout(timers.current.get(id));
+    timers.current.delete(id);
   };
 
-  const handleChange = (value) => {
-    setContent(value);
-    if (activeRef.current) cache.current.set(activeRef.current, value);
-    setSaveStatus('saving');
-    if (saveTimer.current) clearTimeout(saveTimer.current);
-    saveTimer.current = setTimeout(() => flushSave(value), 800);
+  /* Another tab saved this file first. This tab's text goes into a snapshot,
+     and only then is the newer text loaded, so neither version is lost. */
+  const resolveConflict = async (id, text, err) => {
+    let mine = text;
+    do {
+      mine = pending.current.get(id) ?? mine;
+      pending.current.delete(id);
+      try {
+        await createSnapshot(id, 'نسختك قبل التعارض', false, 'manual', mine);
+      } catch (e) {
+        if (!pending.current.has(id)) pending.current.set(id, mine);
+        throw e;
+      }
+    } while (pending.current.has(id));
+    clearTimer(id);
+    rememberBase(id, err.freshRevision);
+    setText(id, err.freshContent);
+    setBanner(err.message);
+    setSnapshotKey(k => k + 1);
   };
+
+  /* Saves one file's waiting text now. One save per file runs at a time, and
+     anything typed meanwhile goes out right after it. Resolves to true when
+     nothing is left unsaved. */
+  const saveNow = (id) => {
+    clearTimer(id);
+    if (saving.current.has(id)) return saving.current.get(id);
+    if (!pending.current.has(id)) return Promise.resolve(true);
+
+    const run = (async () => {
+      while (pending.current.has(id)) {
+        const text = pending.current.get(id);
+        pending.current.delete(id);
+        try {
+          await saveNodeContent(projectId, id, text);
+        } catch (err) {
+          try {
+            if (err?.code !== 'stale_write' || typeof err.freshContent !== 'string') {
+              if (!pending.current.has(id)) pending.current.set(id, text);
+              throw err;
+            }
+            await resolveConflict(id, text, err);
+          } catch (e) {
+            if (activeRef.current === id) setSaveStatus('idle');
+            setError(e?.message || 'تعذّر الحفظ');
+            return false;
+          }
+        }
+      }
+      if (activeRef.current === id) setSaveStatus('saved');
+      return true;
+    })().finally(() => saving.current.delete(id));
+
+    saving.current.set(id, run);
+    return run;
+  };
+
+  const saveAll = () => { [...pending.current.keys()].forEach(id => saveNow(id)); };
+
+  const queueSave = (id, text) => {
+    setText(id, text);
+    pending.current.set(id, text);
+    setSaveStatus('saving');
+    clearTimer(id);
+    timers.current.set(id, setTimeout(() => saveNow(id), 800));
+  };
+
+  const handleChange = (value) => { if (activeId !== null) queueSave(activeId, value); };
 
   useEffect(() => {
     const onKey = (e) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
         e.preventDefault();
-        if (saveTimer.current) clearTimeout(saveTimer.current);
-        flushSave(content);
+        if (activeRef.current !== null) saveNow(activeRef.current);
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [content]);
+  }, []);
 
   const openDialog = async (parentId) => {
     setDialogNames(await siblingNames(projectId, parentId));
@@ -242,13 +332,14 @@ export default function Workspace() {
       confirmLabel: 'حذف',
       onConfirm: async () => {
         const ids = subtreeIds(n.id);
+        ids.forEach(id => { clearTimer(id); pending.current.delete(id); });
         setTree(prev => prev.filter(x => !ids.includes(x.id)));
         setTabIds(prev => prev.filter(id => !ids.includes(id)));
         ids.forEach(id => {
           const u = previewUrls.current[id];
           if (u) { try { URL.revokeObjectURL(u); } catch { /* ignore */ } delete previewUrls.current[id]; }
         });
-        if (ids.includes(activeRef.current)) { setActiveId(null); setNode(null); setContent(''); }
+        if (ids.includes(activeRef.current)) { loadSeq.current++; setActiveId(null); setNode(null); }
         try { await deleteNode(projectId, n.id); }
         catch { setTree(await getTree(projectId)); setError('تعذّر الحذف'); }
       }
@@ -293,30 +384,28 @@ export default function Workspace() {
     if (!id) return;
 
     try {
-      await createSnapshot(id, 'قبل الإضافة', true, 'auto_before_ai', content);
+      await createSnapshot(id, 'قبل الإضافة', true, 'auto_before_ai', cache.current.get(id) ?? '');
     } catch (err) {
       setError(err?.message || 'تعذّر إنشاء اللقطة');
       return;
     }
 
-    const paragraphs = splitParagraphs(content);
+    const paragraphs = splitParagraphs(cache.current.get(id) ?? '');
     const at = meta.paragraphIndex === null || meta.paragraphIndex === undefined
       ? paragraphs.length
       : meta.paragraphIndex + 1;
     paragraphs.splice(at, 0, acceptedText);
     const next = paragraphs.filter(p => p !== '').join('\n\n');
 
-    setContent(next);
-    cache.current.set(id, next);
+    queueSave(id, next);
     setBanner('تمت الإضافة بعد إنشاء لقطة «قبل الإضافة» تلقائيًا');
     setSnapshotKey(k => k + 1);
-    await flushSave(next);
+    await saveNow(id);
   };
 
-  const handleRestored = (name) => {
-    const id = activeRef.current;
-    if (id) cache.current.delete(id);
-    loadNode(id);
+  const handleRestored = async (name) => {
+    if (!node) return;
+    await loadNode(node, { fresh: true });
     setBanner(`تم الاسترجاع إلى «${name}»`);
     setSnapshotKey(k => k + 1);
   };
@@ -431,6 +520,7 @@ export default function Workspace() {
                   nodeId={activeId}
                   currentContent={content}
                   refreshKey={snapshotKey}
+                  onBeforeRead={() => (activeId === null ? Promise.resolve(true) : saveNow(activeId))}
                   onRestored={handleRestored}
                   onCollapse={() => setPane('snap', false)}
                 />

@@ -1,7 +1,7 @@
 /* ============================================================
    File tree + content resource — local helper.
    Lists are metadata only; content loads when a file opens.
-   Owns base_updated_at so no screen has to track it.
+   Owns base_revision so no screen has to track it.
    ============================================================ */
 
 import { helperFetch, helperForm, helperBlob, HelperError, arabicForCode } from './helper';
@@ -27,9 +27,13 @@ const byteLength = (text) => {
   catch { return text.length * 2; }
 };
 
-/* nodeId -> last server updated_at (ISO). Sent as base_updated_at on save. */
-const baseAt = new Map();
-const rememberBase = (id, iso) => { if (iso) baseAt.set(Number(id), iso); };
+/* nodeId -> revision of the text this tab last loaded or saved. Sent as
+   base_revision on save. Only content responses may update it: taking it from
+   a rename or a move would hide an edit made in another tab. */
+const baseRev = new Map();
+export const rememberBase = (id, revision) => {
+  if (Number.isInteger(revision)) baseRev.set(Number(id), revision);
+};
 
 /* No `content` key: Workspace treats undefined as "must fetch on open". */
 const mapMeta = (n) => ({
@@ -57,7 +61,7 @@ export const getNode = async (projectId, nodeId) => {
   if (meta.type === 'folder') return meta;
 
   const full = await helperFetch(`/nodes/${id}/content`);
-  rememberBase(id, full?.updated_at);
+  rememberBase(id, full?.revision);
   return {
     ...meta,
     content: full?.content ?? '',
@@ -78,7 +82,7 @@ export const createNode = async (projectId, parentId, name, type) => {
   if (type === 'txt' || type === 'md') body.content = '';
 
   const n = await helperFetch('/nodes', { method: 'POST', body });
-  rememberBase(n.node_id, n.updated_at);
+  rememberBase(n.node_id, n.revision);
   return { ...mapMeta(n), content: n.content ?? '', url: n.url ?? null };
 };
 
@@ -93,7 +97,7 @@ export const attachFileToNode = async (projectId, parentId, { name, type, size, 
   if (type === 'link') body.url = String(url || '');
 
   const n = await helperFetch('/nodes', { method: 'POST', body });
-  rememberBase(n.node_id, n.updated_at);
+  rememberBase(n.node_id, n.revision);
   return { ...mapMeta(n), content: n.content ?? '', url: n.url ?? null, size: size || null };
 };
 
@@ -106,7 +110,7 @@ export const uploadNodeFile = async (nodeId, file) => {
   const fd = new FormData();
   fd.append('file', file, file.name);
   const r = await helperForm(`/nodes/${num(nodeId)}/upload`, fd);
-  rememberBase(nodeId, r?.updated_at);
+  rememberBase(nodeId, r?.revision);
   return { filePath: r?.file_path ?? null, updatedAt: toMs(r?.updated_at) };
 };
 
@@ -123,7 +127,6 @@ export const renameNode = async (projectId, nodeId, newName) => {
     method: 'PUT',
     body: { name: String(newName || '').trim() }
   });
-  rememberBase(n.node_id, n.updated_at);
   return mapMeta(n);
 };
 
@@ -132,7 +135,6 @@ export const moveNode = async (projectId, nodeId, newParentId, position) => {
   const body = { parent_id: parentOf(newParentId) };
   if (Number.isInteger(position)) body.position = position;
   const n = await helperFetch(`/nodes/${num(nodeId)}`, { method: 'PUT', body });
-  rememberBase(n.node_id, n.updated_at);
   return mapMeta(n);
 };
 
@@ -148,7 +150,7 @@ export const deleteNode = async (projectId, nodeId) => {
   } catch { /* tab pruning is best-effort */ }
 
   await helperFetch(`/nodes/${id}`, { method: 'DELETE' });
-  ids.forEach(i => baseAt.delete(Number(i)));
+  ids.forEach(i => baseRev.delete(Number(i)));
   pruneTabs(projectId, ids);
 };
 
@@ -160,8 +162,9 @@ export const siblingNames = async (projectId, parentId) => {
 };
 
 /* PUT /nodes/{id}/content — guarded, optimistic-concurrency aware.
-   On 409 stale_write the server's current text is reloaded and returned on
-   the error so the editor can adopt it. */
+   On 409 stale_write the server's current text comes back on the error. The
+   base revision is NOT advanced here: the caller does that with rememberBase
+   once this tab's own text is safe in a snapshot. */
 export const saveNodeContent = async (projectId, nodeId, content) => {
   const id = num(nodeId);
   const text = String(content ?? '');
@@ -171,24 +174,22 @@ export const saveNodeContent = async (projectId, nodeId, content) => {
   }
 
   const body = { content: text };
-  const base = baseAt.get(id);
-  if (base) body.base_updated_at = base;
+  const base = baseRev.get(id);
+  if (base !== undefined) body.base_revision = base;
 
   try {
     const r = await helperFetch(`/nodes/${id}/content`, { method: 'PUT', body });
-    rememberBase(id, r?.updated_at);
+    rememberBase(id, r?.revision);
     return { updatedAt: toMs(r?.updated_at) };
   } catch (err) {
     if (err?.code !== 'stale_write') throw err;
 
     const fresh = await helperFetch(`/nodes/${id}/content`);
-    rememberBase(id, fresh?.updated_at);
-
     const e = new HelperError(arabicForCode('stale_write'), {
       code: 'stale_write', status: 409, raw: err.raw
     });
     e.freshContent = fresh?.content ?? '';
-    e.currentUpdatedAt = fresh?.updated_at ?? err?.raw?.current_updated_at ?? null;
+    e.freshRevision = fresh?.revision ?? null;
     throw e;
   }
 };
@@ -199,6 +200,6 @@ export const setNodeUrl = async (projectId, nodeId, url) => {
     method: 'PUT',
     body: { url: String(url || '') }
   });
-  rememberBase(nodeId, r?.updated_at);
+  rememberBase(nodeId, r?.revision);
   return { updatedAt: toMs(r?.updated_at) };
 };

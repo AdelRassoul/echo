@@ -13,7 +13,7 @@ const ChevLeft = () => (
   </svg>
 );
 
-export default function SnapshotsSidebar({ nodeId, currentContent, refreshKey, onRestored, onCollapse }) {
+export default function SnapshotsSidebar({ nodeId, currentContent, refreshKey, onBeforeRead, onRestored, onCollapse }) {
   const [snapshots, setSnapshots] = useState([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -41,8 +41,19 @@ export default function SnapshotsSidebar({ nodeId, currentContent, refreshKey, o
     setSnapshots([...rows].sort((a, b) => b.createdAt - a.createdAt));
   };
 
+  /* The helper works on the saved text, so what was just typed is saved first. */
+  const saveFirst = async () => {
+    if (onBeforeRead && !(await onBeforeRead())) throw new Error('save failed');
+  };
+
+  const openCompare = async (s) => {
+    try { await saveFirst(); setCompare(s); }
+    catch { setError('تعذّر حفظ النص الحالي قبل المقارنة'); }
+  };
+
   const addSnapshot = async () => {
     try {
+      await saveFirst();
       const count = snapshots.filter(s => !s.isAuto).length;
       await createSnapshot(nodeId, `لقطة ${toArabicDigits(count + 1)}`, false, 'manual');
       await reload();
@@ -56,7 +67,7 @@ export default function SnapshotsSidebar({ nodeId, currentContent, refreshKey, o
       confirmLabel: 'استرجاع',
       danger: false,
       onConfirm: async () => {
-        try { await restoreSnapshot(nodeId, s.id); onRestored(s.name); }
+        try { await saveFirst(); await restoreSnapshot(nodeId, s.id); await onRestored(s.name); }
         catch { setError('تعذّر الاسترجاع'); }
       }
     });
@@ -139,7 +150,7 @@ export default function SnapshotsSidebar({ nodeId, currentContent, refreshKey, o
             </div>
             <div className="snap-time">{getRelativeTime(s.createdAt)}</div>
             <div className="snap-acts">
-              <button type="button" onClick={() => setCompare(s)}>مقارنة</button>
+              <button type="button" onClick={() => openCompare(s)}>مقارنة</button>
               <button type="button" onClick={() => restore(s)}>استرجاع</button>
               <button type="button" onClick={() => startRename(s)}>تسمية</button>
               <button type="button" className="danger" onClick={() => remove(s)}>حذف</button>
