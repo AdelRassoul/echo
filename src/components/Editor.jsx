@@ -66,13 +66,12 @@ export default function Editor({ projectId, node, content, onChange, onSelection
     const el = textareaRef.current;
     if (!el || !onSelectionChange) return;
     const { selectionStart, selectionEnd, value } = el;
-    const selected = value.slice(selectionStart, selectionEnd);
-    const paragraphIndex = Math.max(0, splitParagraphs(value.slice(0, selectionStart)).length - 1);
-    onSelectionChange({
-      text: selected || splitParagraphs(value)[paragraphIndex] || '',
-      paragraphIndex,
-      hasSelection: selectionEnd > selectionStart
-    });
+    /* The selected text, or the whole line the cursor is in. */
+    const chosen = selectionEnd > selectionStart;
+    const lineEnd = value.indexOf('\n', selectionStart);
+    const start = chosen ? selectionStart : value.lastIndexOf('\n', selectionStart - 1) + 1;
+    const end = chosen ? selectionEnd : lineEnd < 0 ? value.length : lineEnd;
+    onSelectionChange({ text: value.slice(start, end), start, end });
   };
 
   if (!node) {

@@ -57,6 +57,13 @@ const ARABIC = {
 };
 
 const BY_CODE = {
+  AI_NOT_CONFIGURED: 'المساعد الذكي غير مفعّل على الخادم بعد.',
+  AI_UNAVAILABLE: 'خدمة الذكاء لا تستجيب الآن. حاول بعد قليل.',
+  AI_BAD_ANSWER: 'لم يصل رد صالح هذه المرة. حاول مجددًا.',
+  AI_BUSY: 'الخدمة مزدحمة الآن. انتظر دقيقة ثم حاول مجددًا.',
+  AI_BUSY_TODAY: 'بلغ الخادم حدّه اليومي. عد غدًا.',
+  AI_LIMIT: 'استعملت طلباتك لهذا اليوم. تتجدد غدًا.',
+  AI_EMPTY: 'لا يوجد نص كافٍ للعمل عليه.',
   BACKUP_NOT_CONFIGURED: 'النسخ الاحتياطي غير مفعّل على الخادم بعد.',
   STORAGE_UNAVAILABLE: 'تعذّر الوصول إلى مساحة النسخ. حاول بعد قليل.',
   BACKUP_TOO_LARGE: 'النسخة أكبر من ٥٠ ميغابايت. اختر كتبًا أقل.',
@@ -122,7 +129,7 @@ export async function request(path, { method = 'POST', body = null, timeoutMs = 
     });
   }
 
-  if (res.status === 429) {
+  if (res.status === 429 && typeof detail === 'string') {
     const m = typeof detail === 'string' ? detail.match(/(\d+)/) : null;
     const seconds = m ? parseInt(m[1], 10) : 60;
     throw new ApiError('cooldown', `انتظر ${seconds} ثانية قبل طلب رمز جديد`, { status: 429, seconds, raw: detail });

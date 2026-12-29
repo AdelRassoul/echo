@@ -22,7 +22,7 @@ export default function Dialog({ title, note, wide = false, locked = false, onCl
 
   return (
     <div className="lb-scrim" onMouseDown={(e) => { if (e.target === e.currentTarget) close.current(); }}>
-      <div className={`lb-dialog${wide ? ' wide' : ''}`} role="dialog" aria-modal="true" aria-label={title} tabIndex={-1} ref={box}>
+      <div className={`lb-dialog${wide ? ' wide' : ''}${wide === 'fit' ? ' fit' : ''}`} role="dialog" aria-modal="true" aria-label={title} tabIndex={-1} ref={box}>
         <div className="lb-dhead">
           <div>
             <h2>{title}</h2>

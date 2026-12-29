@@ -70,6 +70,7 @@
   background: var(--bg-page); color: var(--text-primary); border: 1px solid var(--border-field); border-radius: 20px; overflow: hidden;
 }
 .lb-dialog.wide { width: min(820px, 100%); height: min(86dvh, 1000px); }
+.lb-dialog.wide.fit { height: auto; }
 .lb-dialog:focus-visible, .pl-library-container .lb-search input:focus-visible { outline: none; }
 .lb-dhead { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; padding: 24px 28px 16px; }
 .lb-dhead h2 { margin: 0; font: 700 26px/1.4 'Amiri', serif; overflow-wrap: anywhere; }
@@ -125,3 +126,18 @@
 .bk-row b { display: block; font-size: 15px; font-weight: 600; overflow-wrap: anywhere; }
 .bk-row small { font-size: 13px; color: var(--ink-faint); }
 .lb-dialog .modes button[aria-pressed="true"] { background: var(--bg-active-nav); color: var(--text-primary); }
+
+/* --- assistant --- */
+.ai-actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr)); gap: 12px; }
+.ai-action { display: flex; flex-direction: column; gap: 6px; text-align: start; padding: 16px 18px; border-radius: 16px; background: var(--bg-field); border: 1px solid var(--border-field); color: var(--text-primary); cursor: pointer; }
+.ai-action:hover { background: var(--bg-active-nav); }
+.ai-action b { font-size: 16px; font-weight: 600; }
+.ai-action span { font-size: 14px; line-height: 1.7; }
+.ai-action small, .ai-card small, .ai-left { font-size: 12.5px; color: var(--text-muted); }
+.ai-card { padding: 16px 18px; border-radius: 16px; background: var(--bg-field); border: 1px solid var(--border-field); }
+.ai-card + .ai-card { margin-top: 12px; }
+.ai-card b { display: block; font-size: 16px; }
+.ai-card p { margin: 8px 0 14px; font: 400 19px/1.9 'Amiri', serif; white-space: pre-wrap; overflow-wrap: anywhere; }
+.ai-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
+.ai-buttons a { display: inline-flex; align-items: center; text-decoration: none; }
+.ai-left { margin: 14px 0 0; text-align: center; }

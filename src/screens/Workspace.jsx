@@ -13,6 +13,7 @@ import Editor from '../components/Editor';
 import TabsBar from '../components/TabsBar';
 import SnapshotsSidebar from '../components/SnapshotsSidebar';
 import NewFileDialog from '../components/NewFileDialog';
+import { insertText } from '../insert';
 import AssistantPanel from '../components/AssistantPanel';
 import ProjectAnalysis from '../components/ProjectAnalysis';
 import EchoDialog from '../components/EchoDialog';
@@ -20,6 +21,7 @@ import ConfirmDialog from '../components/ConfirmDialog';
 import HelperGate, { useHelper } from '../components/HelperGate';
 import '../styles/workspace.css';
 
+const NO_SELECTION = { text: '', start: null, end: null };
 const PANES_KEY = 'echo_panes';
 
 const readPanes = () => {
@@ -55,7 +57,7 @@ export default function Workspace() {
   const [tabIds, setTabIds] = useState([]);
   const [activeId, setActiveId] = useState(null);
   const [node, setNode] = useState(null);
-  const [selection, setSelection] = useState({ text: '', paragraphIndex: null });
+  const [selection, setSelection] = useState(NO_SELECTION);
   const [saveStatus, setSaveStatus] = useState('idle');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -177,7 +179,7 @@ export default function Workspace() {
     setActiveId(id);
     setTextVersion(v => v + 1);
     setSaveStatus(pending.current.has(id) || saving.current.has(id) ? 'saving' : 'idle');
-    setSelection({ text: '', paragraphIndex: null });
+    setSelection(NO_SELECTION);
 
     /* Stored pdf/png: fetch the bytes over loopback and view them as a blob. */
     if ((n?.type === 'pdf' || n?.type === 'png') && n?.hasFile && !previewUrls.current[id]) {
@@ -390,25 +392,22 @@ export default function Workspace() {
 
   /* Snapshot first, then splice, then save. Nothing is applied without a
      rollback point on the helper. */
-  const handleAccepted = async (acceptedText, meta = {}) => {
+  const handleApply = async (added, how) => {
     const id = activeRef.current;
     if (!id) return;
+    const text = cache.current.get(id) ?? '';
+    const next = insertText(text, selection, added, how);
+    if (next === null) { setError('تغيّر النص منذ تحديده. حدّده من جديد.'); return; }
 
     try {
-      await createSnapshot(id, 'قبل الإضافة', true, 'auto_before_ai', cache.current.get(id) ?? '');
+      await createSnapshot(id, 'قبل الإضافة', true, 'auto_before_ai', text);
     } catch (err) {
       setError(err?.message || 'تعذّر إنشاء اللقطة');
       return;
     }
 
-    const paragraphs = splitParagraphs(cache.current.get(id) ?? '');
-    const at = meta.paragraphIndex === null || meta.paragraphIndex === undefined
-      ? paragraphs.length
-      : meta.paragraphIndex + 1;
-    paragraphs.splice(at, 0, acceptedText);
-    const next = paragraphs.filter(p => p !== '').join('\n\n');
-
     queueSave(id, next);
+    setSelection(NO_SELECTION);
     setBanner('تمت الإضافة بعد إنشاء لقطة «قبل الإضافة» تلقائيًا');
     setSnapshotKey(k => k + 1);
     await saveNow(id);
@@ -559,10 +558,12 @@ export default function Workspace() {
 
       {assistantOpen && (
         <AssistantPanel
+          projectId={projectId}
           nodeId={activeId}
-          currentText={selection.text || content}
-          paragraphIndex={selection.paragraphIndex}
-          onAccepted={handleAccepted}
+          content={content}
+          selection={selection}
+          onApply={handleApply}
+          onBeforeAnalysis={saveAll}
           onClose={() => setAssistantOpen(false)}
         />
       )}

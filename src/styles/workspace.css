@@ -74,7 +74,7 @@
 
 .ws-page *{box-sizing:border-box}
 .ws-page svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;flex:none}
-.ws-page button{background:none;border:0;padding:0;color:inherit;font:inherit;cursor:pointer}
+.ws-page button:not(:where(.lb-scrim *)){background:none;border:0;padding:0;color:inherit;font:inherit;cursor:pointer}
 .ws-page :focus-visible{outline:2px solid var(--text);outline-offset:2px}
 
 .ws-page .side-inner,.ws-page .doc,.ws-page .center,.ws-page textarea,.ws-page .compare-body,.ws-page .compare-col{
