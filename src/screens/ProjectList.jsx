@@ -7,6 +7,7 @@ import { toArabicDigits } from '../utils';
 import { ECHO_LINES } from '../data/echoLines';
 import HelperGate, { HelperConnectButton, useHelper } from '../components/HelperGate';
 import LibraryPanel from '../components/LibraryPanel';
+import SettingsDialog from '../components/SettingsDialog';
 import { ExportProjectDialog, ImportDialog, ImportButton } from '../components/Transfer';
 import '../styles/projectlist.css';
 import '../styles/login.css';
@@ -59,6 +60,7 @@ export default function ProjectList() {
 
   const visionRef = useRef(null);
 
+  const [showSettings, setShowSettings] = useState(false);
   const loadData = useCallback(async () => {
     if (!user?.id) return;
     try {
@@ -245,6 +247,9 @@ export default function ProjectList() {
                 <div className="pl-avatar">{avatarLetter}</div>
                 <span className="pl-user-name">{user?.displayName || user?.username}</span>
               </div>
+              <button className="pl-logout-btn" onClick={() => setShowSettings(true)} aria-label="الإعدادات" title="الإعدادات والنسخ الاحتياطي">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"></path><circle cx="15" cy="7" r="2"></circle><circle cx="9" cy="17" r="2"></circle></svg>
+              </button>
               <button className="pl-logout-btn" onClick={() => logout(false)} aria-label="تسجيل الخروج">
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path><polyline points="16 17 21 12 16 7"></polyline><line x1="21" y1="12" x2="9" y2="12"></line></svg>
               </button>
@@ -390,10 +395,11 @@ export default function ProjectList() {
               </>
             )}
 
-            {tab === 'library' && <LibraryPanel userId={user.id} onImport={setImportFile} reloadKey={importFile} />}
+            {tab === 'library' && <LibraryPanel userId={user.id} onImport={setImportFile} reloadKey={importFile || showSettings} />}
           </main>
         </div>
 
+        {showSettings && <SettingsDialog onClose={() => { setShowSettings(false); loadData(); }} />}
         {exporting && <ExportProjectDialog project={exporting} onClose={() => setExporting(null)} />}
         {importFile && (
           <ImportDialog

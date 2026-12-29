@@ -39,7 +39,7 @@ export const listLocalProfiles = () => read().app_users.map(u => ({
 }));
 
 /* ---- settings ---- */
-const DEFAULTS = { classifierMode: 'local' };
+const DEFAULTS = {};
 
 export const getSettings = (username) => ({ ...DEFAULTS, ...read().settings[username] });
 

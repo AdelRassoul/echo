@@ -87,10 +87,6 @@ export const AppProvider = ({ children }) => {
 
     const live = !!sess && sess.expiresAt > Date.now() && (!!sess.token || !!sess.offlineOnly);
 
-    console.log('[echo] boot session:', live
-      ? { username: sess.username, expiresAt: sess.expiresAt, offlineOnly: !!sess.offlineOnly }
-      : null);
-
     if (live) {
       let next = sess;
       if (!next.deviceUuid) {

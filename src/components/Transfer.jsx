@@ -58,7 +58,7 @@ function Tree({ items, picked, onChange }) {
   return level(null);
 }
 
-function Picker({ items, picked, onChange }) {
+export function Picker({ items, picked, onChange }) {
   const usable = items.filter(i => !i.dim);
   const all = usable.length > 0 && usable.every(i => picked.has(i.id));
   return (
@@ -163,7 +163,7 @@ export function ImportButton({ onFile }) {
   );
 }
 
-export function ImportDialog({ file, userId, projects, onClose, onDone }) {
+export function ImportDialog({ file, opened, userId, projects, onClose, onDone }) {
   const [found, setFound] = useState(null);
   const [picked, setPicked] = useState(new Set());
   const [target, setTarget] = useState('');
@@ -174,8 +174,8 @@ export function ImportDialog({ file, userId, projects, onClose, onDone }) {
 
   useEffect(() => {
     let alive = true;
-    inspectImport(userId, file).then(r => {
-      if (!alive) { cancelImport(r.import_id).catch(() => {}); return; }
+    (opened ? Promise.resolve(opened) : inspectImport(userId, file)).then(r => {
+      if (!alive) { if (!opened) cancelImport(r.import_id).catch(() => {}); return; }
       importId.current = r.import_id;
       const items = r.kind === 'library'
         ? r.books.map(b => ({ id: b.key, parent: null, name: b.title, dim: b.already_in_library, note: b.already_in_library ? 'موجود في مكتبتك' : (b.author || b.kind) }))
@@ -184,10 +184,10 @@ export function ImportDialog({ file, userId, projects, onClose, onDone }) {
       setPicked(new Set(items.filter(i => !i.dim).map(i => i.id)));
     }).catch(err => { if (alive) setError(err?.message || 'تعذّرت قراءة الملف'); });
     return () => { alive = false; };
-  }, [file, userId]);
+  }, [file, opened, userId]);
 
   const close = () => {
-    if (importId.current && !result) cancelImport(importId.current).catch(() => {});
+    if (importId.current && !result && !opened) cancelImport(importId.current).catch(() => {});
     onClose();
   };
 
@@ -213,7 +213,7 @@ export function ImportDialog({ file, userId, projects, onClose, onDone }) {
     >
       {error && <div className="lb-error" role="alert">{error}</div>}
       {result ? <p className="lb-result" role="status">{result}</p>
-        : !found ? !error && <p className="lb-quiet">جارٍ قراءة «{file.name}»…</p>
+        : !found ? !error && <p className="lb-quiet">جارٍ القراءة…</p>
         : (
           <>
             {!isLibrary && (

@@ -6,6 +6,7 @@ import { toArabicDigits, getRelativeTime } from '../utils';
 import { DEFAULT_FONT_PREFS, saveFontPrefs } from '../fonts';
 import ConfirmDialog from './ConfirmDialog';
 import Dialog from './Dialog';
+import BackupSection from './BackupSection';
 
 const Seg = ({ label, value, options, onPick }) => (
   <div style={{ marginBottom: 18 }}>
@@ -29,7 +30,7 @@ const Seg = ({ label, value, options, onPick }) => (
 export default function SettingsDialog({ onClose }) {
   const { user } = useApp();
 
-  const [prefs, setPrefs] = useState({ ...DEFAULT_FONT_PREFS, classifierMode: 'local' });
+  const [prefs, setPrefs] = useState(DEFAULT_FONT_PREFS);
   const [devices, setDevices] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -52,12 +53,6 @@ export default function SettingsDialog({ onClose }) {
     setPrefs(p => ({ ...p, ...patch }));
     try { await saveFontPrefs(user.id, patch); }
     catch { setError('تعذّر حفظ إعداد الخط'); }
-  };
-
-  const changeClassifier = async (mode) => {
-    setPrefs(p => ({ ...p, classifierMode: mode }));
-    try { await saveFontPrefs(user.id, { classifierMode: mode }); }
-    catch { setError('تعذّر حفظ الوضع'); }
   };
 
   const handleRevoke = (device) => {
@@ -123,19 +118,6 @@ export default function SettingsDialog({ onClose }) {
                 onPick={(v) => changeFont({ editorLine: v })}
               />
 
-              <h3 style={{ fontSize: 17, fontWeight: 700, margin: '32px 0 16px' }}>المصنّف</h3>
-              <Seg
-                label="وضع التحليل"
-                value={prefs.classifierMode}
-                options={[{ value: 'local', label: 'محلي' }, { value: 'cloud', label: 'سحابي' }]}
-                onPick={changeClassifier}
-              />
-              <p style={{ fontSize: 13, color: 'var(--ink-faint)', marginTop: -8 }}>
-                {prefs.classifierMode === 'local'
-                  ? 'يتطلب تطبيق المساعد المحلي على هذا الجهاز'
-                  : 'سيُرسل نصك إلى الخادم للتحليل'}
-              </p>
-
               <h3 style={{ fontSize: 17, fontWeight: 700, margin: '32px 0 14px' }}>أجهزتي</h3>
               {devices.length === 0 ? (
                 <p style={{ fontSize: 14, color: 'var(--ink-faint)' }}>لا توجد أجهزة</p>
@@ -165,9 +147,7 @@ export default function SettingsDialog({ onClose }) {
               ))}
 
               <h3 style={{ fontSize: 17, fontWeight: 700, margin: '32px 0 10px' }}>نسخ احتياطي مشفّر</h3>
-              <p style={{ fontSize: 13, color: 'var(--ink-faint)' }}>
-                قيد الإعداد. حتى ذلك الحين، احفظ نسخة من مشاريعك وكتبك بزر «تصدير».
-              </p>
+              <BackupSection userId={user.id} />
             </>
           )}
       </Dialog>

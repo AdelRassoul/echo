@@ -92,7 +92,7 @@
 .lb-dialog input[type="checkbox"] { width: 17px; height: 17px; accent-color: var(--text-primary); flex: none; margin: 0; cursor: inherit; }
 
 .lb-field { display: flex; align-items: center; gap: 14px; font-size: 14px; color: var(--text-muted); }
-.lb-field select, .lb-edit input {
+.lb-field select, .lb-field input, .lb-edit input {
   flex: 1; min-width: 0; height: 42px; padding: 0 14px; border-radius: 12px; outline: none;
   background: var(--bg-field); color: var(--text-primary); border: 1px solid var(--border-field); font: 400 14px 'Readex Pro', sans-serif;
 }
@@ -117,3 +117,11 @@
   .pl-search-box.lb-search { max-width: none; }
   .pl-card-exp { opacity: 1; }
 }
+
+/* --- backups --- */
+.bk-row { display: flex; align-items: center; gap: 10px; padding: 12px 2px; border-bottom: 1px solid var(--rule); }
+.bk-row:last-of-type { border-bottom: 0; }
+.bk-row > :first-child { flex: 1; min-width: 0; }
+.bk-row b { display: block; font-size: 15px; font-weight: 600; overflow-wrap: anywhere; }
+.bk-row small { font-size: 13px; color: var(--ink-faint); }
+.lb-dialog .modes button[aria-pressed="true"] { background: var(--bg-active-nav); color: var(--text-primary); }

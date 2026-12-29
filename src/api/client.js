@@ -21,6 +21,9 @@ const API_BASE = envBase || API_PROD;
 /** Generous: Render free tier can take ~50s to wake. */
 const DEFAULT_TIMEOUT_MS = 70_000;
 
+/* Earlier versions kept the last failed request here, password included. */
+try { localStorage.removeItem('echo_last_http'); } catch { /* ignore */ }
+
 export class ApiError extends Error {
   /**
    * @param {ApiErrorKind} kind
@@ -53,7 +56,16 @@ const ARABIC = {
   'Device not found': 'الجهاز غير موجود'
 };
 
-const arabicFor = (detail) => ARABIC[detail] || (typeof detail === 'string' && detail ? detail : 'حدث خطأ غير متوقع');
+const BY_CODE = {
+  BACKUP_NOT_CONFIGURED: 'النسخ الاحتياطي غير مفعّل على الخادم بعد.',
+  STORAGE_UNAVAILABLE: 'تعذّر الوصول إلى مساحة النسخ. حاول بعد قليل.',
+  BACKUP_TOO_LARGE: 'النسخة أكبر من ٥٠ ميغابايت. اختر كتبًا أقل.',
+  BACKUP_QUOTA: 'لا تتسع مساحتك لهذه النسخة. احذف نسخة قديمة أو اختر كتبًا أقل.',
+  BACKUP_INCOMPLETE: 'لم تصل النسخة كاملة، فلم تُحفظ. أعد المحاولة.',
+  BACKUP_NOT_FOUND: 'لم تعد هذه النسخة موجودة.'
+};
+
+const arabicFor = (detail) => BY_CODE[detail?.code] || ARABIC[detail] || (typeof detail === 'string' && detail ? detail : 'حدث خطأ غير متوقع');
 
 /**
  * @param {string} path
@@ -63,8 +75,6 @@ const arabicFor = (detail) => ARABIC[detail] || (typeof detail === 'string' && d
 export async function request(path, { method = 'POST', body = null, timeoutMs = DEFAULT_TIMEOUT_MS } = {}) {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), timeoutMs);
-
-  console.log('[echo] →', method, API_BASE + path, body ?? '');
 
   let res;
   try {
@@ -77,16 +87,6 @@ export async function request(path, { method = 'POST', body = null, timeoutMs = 
   } catch (e) {
     clearTimeout(timer);
     const aborted = e?.name === 'AbortError';
-    console.error('[echo] ✗ fetch threw:', method, path, {
-      name: e?.name, message: e?.message, payload: body ?? null,
-      hint: 'Network tab still shows the real status for this row. A status with empty/HTML body = backend replied without CORS headers (crash/gateway). No status = true connection failure.'
-    });
-    try {
-      localStorage.setItem('echo_last_http', JSON.stringify({
-        at: Date.now(), method, path, payload: body ?? null,
-        fetchThrew: true, errorName: e?.name || null, errorMessage: e?.message || null
-      }));
-    } catch { /* ignore */ }
     throw new ApiError(
       aborted ? 'timeout' : 'network',
       aborted
@@ -101,18 +101,6 @@ export async function request(path, { method = 'POST', body = null, timeoutMs = 
   try { raw = await res.text(); } catch { raw = null; }
   let data = null;
   try { data = raw ? JSON.parse(raw) : null; } catch { data = null; }
-
-  console.log('[echo] ←', res.status, method, path, raw ? raw.slice(0, 400) : '(empty body)');
-  if (!res.ok) {
-    try {
-      localStorage.setItem('echo_last_http', JSON.stringify({
-        at: Date.now(), method, path, payload: body ?? null,
-        status: res.status,
-        allowOrigin: res.headers.get('access-control-allow-origin'),
-        body: raw ? raw.slice(0, 800) : null
-      }));
-    } catch { /* ignore */ }
-  }
 
   if (res.ok) return data;
 

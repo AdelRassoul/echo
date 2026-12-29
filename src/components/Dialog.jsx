@@ -1,6 +1,9 @@
 import { useEffect, useRef } from 'react';
 import '../styles/library.css';
 
+/* Windows can open over one another: Escape closes only the top one. */
+const open = [];
+
 /* The library's window: Escape or a click outside closes it. */
 export default function Dialog({ title, note, wide = false, locked = false, onClose, children, footer }) {
   const box = useRef(null);
@@ -9,10 +12,12 @@ export default function Dialog({ title, note, wide = false, locked = false, onCl
 
   useEffect(() => {
     const before = document.activeElement;
-    const key = (e) => { if (e.key === 'Escape') close.current(); };
+    const me = {};
+    open.push(me);
+    const key = (e) => { if (e.key === 'Escape' && open.at(-1) === me && !document.querySelector('.confirm-scrim')) close.current(); };
     document.addEventListener('keydown', key);
     box.current?.focus();
-    return () => { document.removeEventListener('keydown', key); before?.focus?.(); };
+    return () => { document.removeEventListener('keydown', key); open.splice(open.indexOf(me), 1); before?.focus?.(); };
   }, []);
 
   return (
