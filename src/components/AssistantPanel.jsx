@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useApp } from '../context/AppContext';
 import { searchLibrary } from '../api/library';
-import { getProjectAnalysis } from '../api/writing';
+import { downloadClassifier, getClassifier, getProjectAnalysis } from '../api/writing';
 import {
   MAX_TEXT, SERVICES, canAskAi, continueText, forgetKept, getQuota, inspire, keepResults, listKept, markUsed, ownUsedToday, readOwnKey, rephrase, suggestBooks, webSnippets
 } from '../api/ai';
@@ -39,9 +39,37 @@ function describe(content, place) {
   return { selected: '', passage: line || lastLine, before, index, where: !before ? 'في بداية الملف' : line ? `بعد «${ending(lastLine)}»` : `في سطر فارغ بعد «${ending(lastLine)}»` };
 }
 
+/* The classifier is downloaded once, on a click. */
+function GetClassifier({ onReady }) {
+  const [now, setNow] = useState(null);
+  const [error, setError] = useState('');
+  const running = now?.state === 'downloading';
+
+  useEffect(() => {
+    let alive = true;
+    const look = () => getClassifier().then(s => { if (!alive) return; setNow(s); if (s.state === 'ready') onReady(); }).catch(() => {});
+    look();
+    const timer = running ? setInterval(look, 1500) : null;
+    return () => { alive = false; clearInterval(timer); };
+  }, [running]);
+
+  const start = () => { setError(''); downloadClassifier().then(setNow).catch(err => setError(err?.message || 'تعذّر بدء التنزيل')); };
+  const mb = (n) => toArabicDigits(Math.round(n / 1e6));
+  if (!now) return null;
+  return (
+    <div className="as-kind">
+      <b>{running ? 'يُنزَّل المصنّف' : 'المصنّف غير مثبَّت'}</b>
+      <small>{error || (running ? `${mb(now.downloaded_bytes)} من ${mb(now.total_bytes)} م.ب. تابع الكتابة.`
+        : now.state === 'failed' ? 'توقف التنزيل. تحقق من الشبكة ثم تابعه.'
+        : `يعرف نوع كل فقرة على جهازك، ولا يرسل نصك. يُنزَّل مرة واحدة (${mb(now.total_bytes)} م.ب).`)}</small>
+      {!running && <button type="button" className="as-btn" onClick={start}>{now.state === 'failed' ? 'تابع التنزيل' : 'نزّل المصنّف'}</button>}
+    </div>
+  );
+}
+
 /* The classifier, in plain sight: this paragraph, then the file. */
-function KindCard({ labels, index, passage }) {
-  if (labels.state === 'missing') return <div className="as-kind"><b>المصنّف غير مثبَّت</b><small>انسخ مجلد echo-arabert إلى Echo/models على جهازك.</small></div>;
+function KindCard({ labels, index, passage, onReady }) {
+  if (labels.state === 'missing') return <GetClassifier onReady={onReady} />;
   const all = Object.values(labels.rows).filter(l => l.show);
   const counts = {};
   all.forEach(l => { counts[l.label] = (counts[l.label] || 0) + 1; });
@@ -75,7 +103,7 @@ function Quota({ quota, own }) {
   );
 }
 
-export default function AssistantPanel({ projectId, nodeId, isText, content, place, labels, onApply, onPreview, onBeforeAnalysis, settingsKey }) {
+export default function AssistantPanel({ projectId, nodeId, isText, content, place, labels, onApply, onPreview, onBeforeAnalysis, onClassifierReady, settingsKey }) {
   const { user } = useApp();
   const [shown, setShown] = useState(null);   // { action, items, empty }
   const [aim, setAim] = useState(null);       // what the shown suggestions were made for
@@ -236,7 +264,7 @@ export default function AssistantPanel({ projectId, nodeId, isText, content, pla
           : now ? <><span>موضع المؤشر</span><p>{now.where}</p></>
           : <><span>أين تريد المساعدة؟</span><p>{isText ? 'حدّد نصًا، أو ضع المؤشر في المكان الذي تريده.' : 'افتح ملفًا نصيًا.'}</p></>}
       </div>
-      {isText && <KindCard labels={labels} index={now?.index} passage={now?.passage} />}
+      {isText && <KindCard labels={labels} index={now?.index} passage={now?.passage} onReady={onClassifierReady} />}
 
       <div className="as-actions">
         {ACTIONS.map(a => {

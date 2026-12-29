@@ -57,6 +57,7 @@ export default function Workspace() {
   const [activeId, setActiveId] = useState(null);
   const [node, setNode] = useState(null);
   const [selection, setSelection] = useState(null);            // where the cursor or selection is: { start, end }
+  const [labelsKey, setLabelsKey] = useState(0);
   const [settingsKey, setSettingsKey] = useState(0);
   const [labels, setLabels] = useState(NO_LABELS);
   const [preview, setPreview] = useState(null);                // what a hovered button would change
@@ -84,6 +85,8 @@ export default function Workspace() {
   activeRef.current = activeId;
   const loadSeq = useRef(0);
   const { status: helperStatus } = useHelper();
+  const [ready, setReady] = useState(helperStatus === 'ok');   // the helper has answered once
+  useEffect(() => { if (helperStatus === 'ok') setReady(true); }, [helperStatus]);
 
   /* The editor always shows the text cached under the open file's own id, so
      one file's text can never appear, or be saved, under another file. */
@@ -131,6 +134,7 @@ export default function Workspace() {
   };
 
   useEffect(() => {
+    if (!ready) return undefined;
     let alive = true;
     (async () => {
       setLoading(true);
@@ -162,7 +166,7 @@ export default function Workspace() {
       finally { if (alive) setLoading(false); }
     })();
     return () => { alive = false; };
-  }, [projectId, reloadKey]);
+  }, [projectId, reloadKey, ready]);
 
   /* The file, its id and its text switch together, once the text is here. If
      another file is opened meanwhile, the late answer is dropped. */
@@ -444,7 +448,9 @@ export default function Workspace() {
     return (
       <div className="ws-page">
         <DeskBar />
-        <div style={{ flex: 1, display: 'grid', placeItems: 'center' }}><span className="loading-spinner" /></div>
+        <HelperGate>
+          <div style={{ flex: 1, display: 'grid', placeItems: 'center' }}><span className="loading-spinner" /></div>
+        </HelperGate>
       </div>
     );
   }
@@ -463,7 +469,7 @@ export default function Workspace() {
         }
       />
 
-      <HelperGate>
+      <HelperGate writing={!!node && (node.type === 'txt' || node.type === 'md')}>
         <div className="ws-body">
           <aside className={`side side-start${panes.tree ? '' : ' closed'}`} aria-label="ملفات المشروع">
             {panes.tree ? (
@@ -541,6 +547,7 @@ export default function Workspace() {
               onChange={handleChange}
               onSelectionChange={setSelection}
               labels={labels}
+              labelsKey={labelsKey}
               onLabels={setLabels}
               place={panes.snap && panes.tab === 'assistant' ? selection : null}
               preview={preview}
@@ -576,6 +583,7 @@ export default function Workspace() {
                   onPreview={setPreview}
                   onBeforeAnalysis={saveAll}
                   settingsKey={settingsKey}
+                  onClassifierReady={() => setLabelsKey(k => k + 1)}
                 /> : <SnapshotsSidebar
                   nodeId={activeId}
                   currentContent={content}

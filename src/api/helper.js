@@ -4,7 +4,7 @@
    Every helper request carries targetAddressSpace:'loopback'.
    ============================================================ */
 
-import { readSession } from './session';
+import { readSession, writeSession } from './session';
 
 const HELPER_BASE = 'http://127.0.0.1:8731';
 const TIMEOUT_MS = 3000;
@@ -177,22 +177,48 @@ export async function helperBlob(path, { timeoutMs = 60000, body } = {}) {
 
 let inflight = null;
 
-/* Click-only. Never invoked on page load. */
-export function checkHelper() {
+/* The oldest helper this site works with. */
+const MIN_HELPER = [1, 0, 0];
+const isOlder = (version) => {
+  const v = String(version || '0').split('.').map(Number);
+  const i = MIN_HELPER.findIndex((n, k) => (v[k] || 0) !== n);
+  return i >= 0 && (v[i] || 0) < MIN_HELPER[i];
+};
+
+const SEEN_KEY = 'echo_helper_seen';
+export const helperSeenBefore = () => { try { return localStorage.getItem(SEEN_KEY) === '1'; } catch { return false; } };
+
+/* A new user signs in before the helper is installed, so the account is linked when the helper
+   first answers. Asking again is harmless: the helper returns the same user. */
+async function linkSession() {
+  const s = readSession();
+  if (!toCloudUserId(s?.cloudUserId)) return;
+  const user = await linkLocalUser({ cloudUserId: s.cloudUserId, username: s.username, displayName: s.displayName });
+  const now = readSession();
+  if (now?.username === s.username && now.localUserId !== user.user_id) writeSession({ ...now, localUserId: user.user_id });
+}
+
+/* The screens call this by themselves; nobody has to press anything. A quiet check keeps the
+   screen as it is until the helper answers. */
+export function checkHelper({ quiet = false } = {}) {
   if (inflight) return inflight;
-  publish({ status: 'checking', error: null });
+  if (!quiet) publish({ status: 'checking', error: null });
 
   inflight = (async () => {
     try {
       const health = await helperFetch('/health', { timeoutMs: TIMEOUT_MS });
       if (health?.status !== 'ok') {
+        if (quiet) return state;
         const error = new HelperError(arabicForCode('helper_not_ready'), { code: 'helper_not_ready', raw: health });
         publish({ status: 'down', health: null, error, checkedAt: Date.now() });
         return state;
       }
-      publish({ status: 'ok', health, error: null, checkedAt: Date.now() });
+      await linkSession();
+      try { localStorage.setItem(SEEN_KEY, '1'); } catch { /* only changes the wording later */ }
+      publish({ status: 'ok', health, outdated: isOlder(health.version), error: null, checkedAt: Date.now() });
       return state;
     } catch (err) {
+      if (quiet) return state;
       const denied = await isPermissionDenied(err);
       const error = denied
         ? new HelperError(arabicForCode('helper_permission'), { code: 'helper_permission', raw: err?.raw })

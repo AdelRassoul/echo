@@ -40,4 +40,7 @@ export const classifyParagraphs = async (nodeId, paragraphs, isCurrent, onUpdate
   }
 };
 
+export const getClassifier = () => helperFetch('/models/classifier');
+export const downloadClassifier = () => helperFetch('/models/classifier/download', { method: 'POST', timeoutMs: 15000 });
+
 export const getProjectAnalysis = (projectId) => helperFetch(`/projects/${projectId}/analysis`, { timeoutMs: 180000 });

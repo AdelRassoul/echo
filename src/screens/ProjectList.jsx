@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { useApp } from '../context/AppContext';
 import { useTheme, VISIONS } from '../theme';
 import { listProjects, createProject, deleteProject, renameProject, updateProjectQuote, touchProject } from '../api/projects';
+import { getHelperState } from '../api/helper';
 import { toArabicDigits } from '../utils';
 import { ECHO_LINES } from '../data/echoLines';
 import HelperGate, { HelperConnectButton, useHelper } from '../components/HelperGate';
@@ -62,7 +63,7 @@ export default function ProjectList() {
 
   const [showSettings, setShowSettings] = useState(false);
   const loadData = useCallback(async () => {
-    if (!user?.id) return;
+    if (!user?.id || getHelperState().status !== 'ok') return;
     try {
       const p = await listProjects(user.id);
 

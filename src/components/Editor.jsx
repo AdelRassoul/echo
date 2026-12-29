@@ -33,7 +33,7 @@ function Marked({ text, mark, kind }) {
 const SUGGEST_KEY = 'echo_word_suggestions';
 const readSuggest = () => { try { return localStorage.getItem(SUGGEST_KEY) !== 'off'; } catch { return true; } };
 
-export default function Editor({ projectId, node, content, onChange, onSelectionChange, onEchoClick, previewUrl, onOpenFiles, jump, labels, onLabels, place, preview, added }) {
+export default function Editor({ projectId, node, content, onChange, onSelectionChange, onEchoClick, previewUrl, onOpenFiles, jump, labels, labelsKey, onLabels, place, preview, added }) {
   const [view, setView] = useState('write');
   const [echoes, setEchoes] = useState({});
   const textareaRef = useRef(null);
@@ -85,7 +85,7 @@ export default function Editor({ projectId, node, content, onChange, onSelection
       catch { /* the search model is not installed yet */ }
     }, 900);
     return () => { alive = false; clearTimeout(classifyTimer.current); };
-  }, [content, node?.id, isText]);
+  }, [content, node?.id, isText, labelsKey]);
 
   const reportSelection = () => {
     const el = textareaRef.current;
