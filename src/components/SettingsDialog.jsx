@@ -6,6 +6,7 @@ import { toArabicDigits, getRelativeTime } from '../utils';
 import { DEFAULT_FONT_PREFS, saveFontPrefs } from '../fonts';
 import ConfirmDialog from './ConfirmDialog';
 import Dialog from './Dialog';
+import AiKeySection from './AiKeySection';
 import BackupSection from './BackupSection';
 
 const Seg = ({ label, value, options, onPick }) => (
@@ -117,6 +118,9 @@ export default function SettingsDialog({ onClose }) {
                 options={[{ value: 1.8, label: 'مضغوط' }, { value: 2, label: 'مريح' }, { value: 2.3, label: 'واسع' }]}
                 onPick={(v) => changeFont({ editorLine: v })}
               />
+
+              <h3 style={{ fontSize: 17, fontWeight: 700, margin: '32px 0 14px' }}>مفتاح الذكاء الاصطناعي</h3>
+              <AiKeySection />
 
               <h3 style={{ fontSize: 17, fontWeight: 700, margin: '32px 0 14px' }}>أجهزتي</h3>
               {devices.length === 0 ? (

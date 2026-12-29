@@ -1,79 +1,199 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useApp } from '../context/AppContext';
 import { searchLibrary } from '../api/library';
 import { getProjectAnalysis } from '../api/writing';
-import { MAX_TEXT, canAskAi, continueText, inspire, rephrase, suggestBooks, webSnippets } from '../api/ai';
+import {
+  MAX_TEXT, SERVICES, canAskAi, continueText, forgetKept, getQuota, inspire, keepResults, listKept, markUsed, ownUsedToday, readOwnKey, rephrase, suggestBooks, webSnippets
+} from '../api/ai';
 import { getSettings, updateSettings } from '../api/local';
-import { toArabicDigits } from '../utils';
-import Dialog from './Dialog';
+import { follow, isCursor } from '../insert';
+import { getRelativeTime, splitParagraphs, toArabicDigits } from '../utils';
 
-/* `sends`: what leaves the device. Said on the button itself, before the click. */
+/* `on`: what the action works with. "passage" is the selection, or the line the cursor is in.
+   `sends`: what leaves the device, said before the click. */
 const ACTIONS = [
-  { id: 'library', label: 'من مكتبتي', about: 'مقاطع قريبة من فقرتك في كتبك وكتاباتك', sends: null },
-  { id: 'rephrase', label: 'صياغة بديلة', about: 'ثلاث صيغ للنص المحدد', sends: 'النص المحدد' },
-  { id: 'continue', label: 'أكمل', about: 'تتمتان مختلفتان من حيث توقفت', sends: 'نهاية نصك' },
-  { id: 'inspire', label: 'إلهام', about: 'أسئلة وأفكار تخص نصك', sends: 'النص المحدد' },
-  { id: 'web', label: 'من الويب', about: 'مقاطع حقيقية من ويكي مصدر وويكيبيديا', sends: 'النص المحدد' },
-  { id: 'books', label: 'كتب للإلهام', about: 'كتب مؤكدة في فهارس الكتب', sends: 'ملخص مشروعك، لا نصه' }
+  { id: 'rephrase', label: 'صياغة بديلة', about: 'ثلاث صيغ للنص المحدد', on: 'selection', sends: 'النص المحدد' },
+  { id: 'continue', label: 'أكمل', about: 'تتمة من حيث المؤشر', on: 'place', sends: 'ما قبل المؤشر' },
+  { id: 'library', label: 'من مكتبتي', about: 'مقاطع قريبة من كتبك وكتاباتك', on: 'passage', sends: null },
+  { id: 'inspire', label: 'إلهام', about: 'أسئلة وأفكار تخص الفقرة', on: 'passage', sends: 'الفقرة' },
+  { id: 'web', label: 'من الويب', about: 'مقاطع من ويكي مصدر وويكيبيديا', on: 'passage', sends: 'الفقرة' },
+  { id: 'books', label: 'كتب للإلهام', about: 'كتب مؤكدة في الفهارس', on: 'project', sends: 'ملخص مشروعك، لا نصه' }
 ];
-const TITLES = {
-  library: 'مقاطع قريبة من نصك في كتبك وكتاباتك', rephrase: 'ثلاث صيغ للنص المحدد', continue: 'تتمتان مقترحتان',
-  inspire: 'أفكار لنصك', web: 'مقاطع من الويب', books: 'كتب قد تلهمك'
-};
+const CERTAINTY = { confident: 'واثق', likely: 'محتمل', uncertain: 'غير مؤكد' };
+const short = (text, n = 60) => (text.length > n ? `${text.slice(0, n).replace(/\s+\S*$/, '')}…` : text);
+const ending = (text, n = 40) => (text.length > n ? `…${text.slice(-n).replace(/^\S*\s+/, '')}` : text);
 
-export default function AssistantPanel({ projectId, nodeId, content, selection, onApply, onBeforeAnalysis, onClose }) {
+/* What the cursor or selection means, in words. */
+function describe(content, place) {
+  if (!place) return null;
+  const lineStart = content.lastIndexOf('\n', place.start - 1) + 1;
+  const lineBreak = content.indexOf('\n', place.end);
+  const line = content.slice(lineStart, lineBreak < 0 ? content.length : lineBreak).trim();
+  const before = content.slice(0, place.end).trimEnd();
+  const lastLine = before.slice(before.lastIndexOf('\n') + 1).trim();
+  const index = Math.max(0, splitParagraphs(content.slice(0, place.start)).length - 1);
+  if (!isCursor(place)) {
+    const text = content.slice(place.start, place.end).trim();
+    return text ? { selected: text, passage: text, before, index } : null;
+  }
+  return { selected: '', passage: line || lastLine, before, index, where: !before ? 'في بداية الملف' : line ? `بعد «${ending(lastLine)}»` : `في سطر فارغ بعد «${ending(lastLine)}»` };
+}
+
+/* The classifier, in plain sight: this paragraph, then the file. */
+function KindCard({ labels, index, passage }) {
+  if (labels.state === 'missing') return <div className="as-kind"><b>المصنّف غير مثبَّت</b><small>انسخ مجلد echo-arabert إلى Echo/models على جهازك.</small></div>;
+  const all = Object.values(labels.rows).filter(l => l.show);
+  const counts = {};
+  all.forEach(l => { counts[l.label] = (counts[l.label] || 0) + 1; });
+  const file = Object.entries(counts).sort((a, b) => b[1] - a[1]).map(([name, n]) => `${name} ${toArabicDigits(n)}`).join('، ');
+  const mine = index === undefined ? null : labels.rows[index];
+  return (
+    <div className="as-kind">
+      <span>نوع الفقرة</span>
+      <b>{mine ? mine.label : labels.state === 'reading' ? 'يقرأ…' : passage ? 'قصيرة على التصنيف' : '—'}</b>
+      <small>
+        {[
+          mine ? `${CERTAINTY[mine.certainty]}، ${toArabicDigits(Math.round(mine.confidence * 100))}٪` : passage && labels.state !== 'reading' ? 'يحتاج المصنّف إلى ٧٠ حرفًا تقريبًا.' : '',
+          file && `فقرات الملف: ${file}`
+        ].filter(Boolean).join(' · ')}
+      </small>
+    </div>
+  );
+}
+
+/* What is left today: Echo's shared limit, or the writer's own key. */
+function Quota({ quota, own }) {
+  if (own) return <div className="as-quota"><span>مفتاحك في {SERVICES.find(s => s.id === own.service)?.label}</span><small>{toArabicDigits(ownUsedToday())} طلبًا اليوم من هذا المتصفح. الحد تضعه الخدمة.</small></div>;
+  if (!quota) return null;
+  if (!quota.ready) return <div className="as-quota"><span>المساعد الذكي غير مفعّل على الخادم</span><small>أضف مفتاحك من الإعدادات لتستعمله.</small></div>;
+  return (
+    <div className="as-quota">
+      <span>بقي {toArabicDigits(quota.left)} من {toArabicDigits(quota.limit)} طلبًا اليوم</span>
+      <div className="an-bar" aria-hidden="true"><i style={{ width: `${Math.round((quota.left / Math.max(1, quota.limit)) * 100)}%` }} /></div>
+      {quota.left === 0 && <small>تتجدد غدًا، أو أضف مفتاحك من الإعدادات.</small>}
+    </div>
+  );
+}
+
+export default function AssistantPanel({ projectId, nodeId, isText, content, place, labels, onApply, onPreview, onBeforeAnalysis, settingsKey }) {
   const { user } = useApp();
   const [shown, setShown] = useState(null);   // { action, items, empty }
-  const [busy, setBusy] = useState('');
+  const [aim, setAim] = useState(null);       // what the shown suggestions were made for
+  const [busy, setBusy] = useState(null);
   const [error, setError] = useState('');
-  const [left, setLeft] = useState(null);
+  const [quota, setQuota] = useState(null);
+  const [own, setOwn] = useState(readOwnKey);
+  const [kept, setKept] = useState([]);
   const [copied, setCopied] = useState('');
   const [skip, setSkip] = useState(() => getSettings(user.id).skippedBooks || []);
+  const seq = useRef(0);
 
-  const chosen = selection.text.trim();
-  /* What comes before the end of the current paragraph; with no cursor, the end of the file. */
-  const before = (selection.end === null ? content : content.slice(0, selection.end)).trimEnd().slice(-2500);
+  useEffect(() => { seq.current++; setShown(null); setAim(null); setBusy(null); setError(''); }, [nodeId]);
 
+  useEffect(() => {
+    setOwn(readOwnKey());
+    if (canAskAi()) getQuota().then(setQuota).catch(() => {});
+  }, [settingsKey]);
+
+  /* Earlier results of this file. */
+  useEffect(() => {
+    let alive = true;
+    setKept([]);
+    if (isText) listKept(nodeId).then(list => { if (alive) setKept(list); }).catch(() => {});
+    return () => { alive = false; };
+  }, [nodeId, isText]);
+
+  const was = useRef(content);
+  useEffect(() => {
+    const before = was.current;
+    was.current = content;
+    setAim(a => follow(a, before, content));
+  }, [content, nodeId]);
+
+  const now = isText ? describe(content, place) : null;
+  const mine = now && labels.rows[now.index];
+  const kind = mine?.show ? mine.label : null;
+
+  const why = (action) => {
+    if (action.on === 'project') return '';
+    if (!isText) return 'افتح ملفًا نصيًا';
+    if (action.on === 'selection') return now?.selected ? '' : 'حدّد نصًا أولًا';
+    if (!now) return 'ضع المؤشر في النص';
+    return (action.on === 'place' ? now.before : now.passage) ? '' : 'اكتب شيئًا أولًا';
+  };
+
+  const options = (r) => r.options.map(text => ({ id: text, text }));
   const fetchers = {
     library: async () => {
-      const { list } = await searchLibrary(user.id, chosen, { limit: 6, excludeNodeId: nodeId });
+      const { list } = await searchLibrary(user.id, now.passage, { limit: 6, excludeNodeId: nodeId });
       return { items: list.map(r => ({ ...r, id: r.key, source: `${r.own ? 'من كتابتك · ' : ''}${r.label}` })), empty: 'لم نجد مقاطع قريبة في كتبك وكتاباتك.' };
     },
-    rephrase: async () => { const r = await rephrase(chosen); return { ...r, items: r.options.map(text => ({ id: text, text })) }; },
-    continue: async () => { const r = await continueText(before); return { ...r, items: r.options.map(text => ({ id: text, text })) }; },
-    inspire: async () => { const r = await inspire(chosen); return { ...r, items: r.ideas.map(text => ({ id: text, text })) }; },
+    rephrase: async () => { const r = await rephrase(now.selected, kind); return { ...r, items: options(r) }; },
+    continue: async () => { const r = await continueText(now.before.slice(-2500), kind); return { ...r, items: options(r) }; },
+    inspire: async () => { const r = await inspire(now.passage, kind); return { ...r, items: r.ideas.map(text => ({ id: text, text })) }; },
     web: async () => {
-      const r = await webSnippets(chosen);
+      const r = await webSnippets(now.passage, kind);
       return { ...r, items: r.snippets.map(s => ({ ...s, id: s.url, source: `${s.site} · ${s.title}` })), empty: `لم نجد مقاطع مناسبة. بحثنا عن: ${r.queries.join('، ')}` };
     },
-    books: async (hidden = skip) => {
+    books: async () => {
       await onBeforeAnalysis();
       const analysis = await getProjectAnalysis(projectId);
       if (!analysis.topics.length && !analysis.types) throw new Error('المشروع قصير بعد. اكتب المزيد ثم عد إلى هنا.');
-      const r = await suggestBooks(analysis, hidden);
+      const r = await suggestBooks(analysis, skip);
       return { ...r, items: r.books.map(b => ({ ...b, id: b.url })), empty: 'لم يؤكد أي فهرس وجود الكتب المقترحة هذه المرة، فلم نعرضها. حاول مجددًا.' };
     }
   };
 
   const run = async (action) => {
     setError(''); setCopied('');
-    if (action.id === 'continue' ? !before : action.id !== 'books' && !chosen) { setError('ضع المؤشر داخل فقرة، أو حدّد نصًا، ثم افتح المساعد.'); return; }
-    if (action.sends && action.id !== 'continue' && action.id !== 'books' && chosen.length > MAX_TEXT) { setError(`النص المحدد أطول من ${toArabicDigits(MAX_TEXT)} حرف. حدّد جزءًا أقصر.`); return; }
+    if (action.sends && action.on !== 'project' && action.on !== 'place' && now.passage.length > MAX_TEXT) { setError(`النص أطول من ${toArabicDigits(MAX_TEXT)} حرف. حدّد جزءًا أقصر.`); return; }
     if (action.sends && !canAskAi()) { setError('هذه الميزة تحتاج إلى تسجيل الدخول عبر الإنترنت.'); return; }
-    setBusy(action.sends ? 'جارٍ الطلب…' : 'جارٍ البحث…');
+    const me = ++seq.current;
+    setBusy(action.id);
     try {
+      const target = place;
       const r = await fetchers[action.id]();
-      if (r.left_today !== undefined) setLeft(r.left_today);
+      if (me !== seq.current) return;
+      if (r.left_today !== undefined) setQuota(q => (q ? { ...q, left: r.left_today } : q));
+      if (own) setOwn({ ...own });
+      setAim(target);
       setShown({ action, items: r.items, empty: r.empty });
-    } catch (err) { setError(err?.message || 'تعذّر إتمام الطلب'); }
-    finally { setBusy(''); }
+      if (action.sends && isText && r.items.length) {
+        try {
+          const items = await keepResults(nodeId, action.id, action.on === 'project' ? '' : action.on === 'place' ? ending(now.before, 80) : now.passage, r.items);
+          if (me === seq.current) setShown(s => (s ? { ...s, items } : s));
+          const list = await listKept(nodeId);
+          if (me === seq.current) setKept(list);
+        } catch { /* the results are on screen; only the copy was not kept */ }
+      }
+    } catch (err) { if (me === seq.current) setError(err?.message || 'تعذّر إتمام الطلب'); }
+    finally { if (me === seq.current) setBusy(null); }
   };
 
-  /* Workspace takes a snapshot before applying anything. */
-  const apply = (text, how) => { onApply(text, how); onClose(); };
-  const quote = (s) => {
+  const apply = (text, how, where, item) => {
+    onPreview(null);
+    onApply(text, how, where);
+    if (!item.savedId) return;
+    markUsed(nodeId, item.savedId).catch(() => {});
+    setKept(list => list.map(b => ({ ...b, items: b.items.map(i => (i.savedId === item.savedId ? { ...i, used: true } : i)) })));
+  };
+  /* An old result is shown again without a new request. What it was made for may have changed
+     since, so it can be put at the cursor but does not replace anything. */
+  const reopen = (batch) => {
+    seq.current++;
+    setError(''); setBusy(null); setAim(null);
+    setShown({ action: ACTIONS.find(a => a.id === batch.action), items: batch.items, from: batch });
+  };
+  const forget = async (batch) => {
+    try {
+      await forgetKept(nodeId, batch.id);
+      setKept(list => list.filter(b => b.id !== batch.id));
+      if (shown?.from?.id === batch.id) setShown(null);
+    } catch (err) { setError(err?.message || 'تعذّر الحذف'); }
+  };
+  const quoted = (s) => {
     const source = shown.action.id === 'web' ? `${s.title}، ${s.site}، ${s.url}` : [s.title, s.author].filter(Boolean).join('، ');
-    apply(`«${s.text.replace(/\n+/g, ' ')}» (${source})`, 'after');
+    return `«${s.text.replace(/\n+/g, ' ')}» (${source})`;
   };
   const copy = async (text) => { try { await navigator.clipboard.writeText(text); setCopied(text); } catch { setError('تعذّر النسخ'); } };
   const dismiss = (book) => {
@@ -83,78 +203,91 @@ export default function AssistantPanel({ projectId, nodeId, content, selection, 
     setShown(s => ({ ...s, items: s.items.filter(i => i.id !== book.id) }));
   };
 
+  /* Hovering or focusing a button marks in the page exactly what it will change. */
+  const put = ({ label, how, where, text, item }) => (
+    <button
+      type="button" className="as-btn" disabled={!where} title={where ? undefined : how === 'insert' ? 'ضع المؤشر حيث تريد' : 'تغيّر ذلك الموضع في النص'}
+      onMouseEnter={() => onPreview(where)} onMouseLeave={() => onPreview(null)} onFocus={() => onPreview(where)} onBlur={() => onPreview(null)}
+      onClick={() => apply(text, how, where, item)}
+    >{label}</button>
+  );
+  const insertHere = (text, item) => put({ label: !place ? 'أدرج في النص' : isCursor(place) ? 'أدرج عند المؤشر' : 'أدرج بعد المحدد', how: 'insert', where: isText ? place : null, text, item });
+
   const buttons = (item) => {
     switch (shown.action.id) {
-      case 'library': return item.own
-        ? <button type="button" className="lb-btn" onClick={() => apply(item.text, 'after')}>أدرج من كتابتك</button>
-        : <button type="button" className="lb-btn" onClick={() => quote(item)}>أدرج كاقتباس مع المصدر</button>;
-      case 'web': return (
-        <>
-          <button type="button" className="lb-btn" onClick={() => quote(item)}>أدرج كاقتباس مع المصدر</button>
-          <a className="lb-btn" href={item.url} target="_blank" rel="noopener noreferrer">افتح الصفحة</a>
-        </>
-      );
-      case 'rephrase': return (
-        <>
-          <button type="button" className="lb-btn" onClick={() => apply(item.text, 'replace')}>استبدل النص</button>
-          <button type="button" className="lb-btn" onClick={() => apply(item.text, 'after')}>أدرج بعده</button>
-        </>
-      );
-      case 'continue': return <button type="button" className="lb-btn" onClick={() => apply(item.text, 'continue')}>أكمل بهذا</button>;
-      case 'inspire': return <button type="button" className="lb-btn" onClick={() => copy(item.text)}>{copied === item.text ? 'نُسخت' : 'انسخ'}</button>;
+      case 'library': return insertHere(item.own ? item.text : quoted(item), item);
+      case 'web': return <>{insertHere(quoted(item), item)}<a className="as-btn" href={item.url} target="_blank" rel="noopener noreferrer">افتح الصفحة</a></>;
+      case 'rephrase': return <>{!shown.from && put({ label: 'استبدل المحدد', how: 'replace', where: aim, text: item.text, item })}{insertHere(item.text, item)}</>;
+      case 'continue': return shown.from ? insertHere(item.text, item) : put({ label: 'أكمل بهذا', how: 'continue', where: aim, text: item.text, item });
+      case 'inspire': return <button type="button" className="as-btn" onClick={() => copy(item.text)}>{copied === item.text ? 'نُسخت' : 'انسخ'}</button>;
       default: return (
         <>
-          <a className="lb-btn" href={item.url} target="_blank" rel="noopener noreferrer">افتح في {item.catalogue}</a>
-          <button type="button" className="lb-btn" onClick={() => dismiss(item)}>قرأته أو لا يهمني</button>
+          <a className="as-btn" href={item.url} target="_blank" rel="noopener noreferrer">افتح في {item.catalogue}</a>
+          <button type="button" className="as-btn" onClick={() => dismiss(item)}>قرأته أو لا يهمني</button>
         </>
       );
     }
   };
 
   return (
-    <Dialog
-      title={shown ? TITLES[shown.action.id] : 'المساعد'}
-      note={shown
-        ? (['rephrase', 'continue', 'inspire'].includes(shown.action.id) ? 'كتبها نموذج لغوي. راجعها قبل أن تعتمدها.' : null)
-        : chosen ? `سيعمل على: «${chosen.length > 70 ? `${chosen.slice(0, 70)}…` : chosen}»` : 'ضع المؤشر داخل فقرة أو حدّد نصًا ليعمل عليه المساعد.'}
-      wide="fit"
-      locked={!!busy}
-      onClose={onClose}
-      footer={shown && (
-        <>
-          <button type="button" className="lb-btn" onClick={() => { setShown(null); setError(''); }} disabled={!!busy}>رجوع</button>
-          {shown.action.sends && <button type="button" className="lb-btn main" onClick={() => run(shown.action)} disabled={!!busy}>{busy || 'اقتراحات أخرى'}</button>}
-        </>
-      )}
-    >
+    <div className="as-panel">
+      <div className={`as-place${now ? '' : ' none'}`} role="status">
+        {now?.selected ? <><span>النص المحدد</span><p>«{short(now.selected, 90)}»</p></>
+          : now ? <><span>موضع المؤشر</span><p>{now.where}</p></>
+          : <><span>أين تريد المساعدة؟</span><p>{isText ? 'حدّد نصًا، أو ضع المؤشر في المكان الذي تريده.' : 'افتح ملفًا نصيًا.'}</p></>}
+      </div>
+      {isText && <KindCard labels={labels} index={now?.index} passage={now?.passage} />}
+
+      <div className="as-actions">
+        {ACTIONS.map(a => {
+          const reason = why(a);
+          return (
+            <button type="button" key={a.id} className={`as-action${shown?.action.id === a.id ? ' on' : ''}`} disabled={!!reason || !!busy} onClick={() => run(a)}>
+              <b>{a.label}</b>
+              <span>{busy === a.id ? 'جارٍ العمل…' : reason || a.about}</span>
+              <small>{a.sends ? `يُرسل: ${a.sends}` : 'على جهازك فقط'}</small>
+            </button>
+          );
+        })}
+      </div>
+
       {error && <div className="lb-error" role="alert">{error}</div>}
-      {!shown ? (
-        busy ? <p className="lb-quiet" role="status">{busy}</p> : (
-          <div className="ai-actions">
-            {ACTIONS.map(a => (
-              <button type="button" key={a.id} className="ai-action" onClick={() => run(a)}>
-                <b>{a.label}</b>
-                <span>{a.about}</span>
-                <small>{a.sends ? `يُرسل: ${a.sends}` : 'يعمل على جهازك، ولا يُرسل شيء'}</small>
-              </button>
-            ))}
+      {shown && (
+        <section className="as-results" aria-label={shown.action.label}>
+          <div className="as-rhead">
+            <b>{shown.action.label}{shown.from && ` · ${getRelativeTime(shown.from.at)}`}</b>
+            {['rephrase', 'continue', 'inspire'].includes(shown.action.id) && <small>كتبها نموذج لغوي. راجعها.</small>}
+            <button type="button" className="as-btn" onClick={() => { setShown(null); setAim(null); }}>إخفاء</button>
           </div>
-        )
-      ) : (
-        <>
-          {shown.items.length === 0 && <p className="lb-quiet">{shown.empty}</p>}
+          {shown.items.length === 0 && <p className="snap-empty">{shown.empty}</p>}
           {shown.items.map(item => (
-            <article key={item.id} className="ai-card">
+            <article key={item.id} className="as-card">
+              {item.used && <small>استعملته من قبل</small>}
               {item.source && <small>{item.source}</small>}
               {shown.action.id === 'books'
                 ? <><b>{item.title}</b><small>{[item.author, item.year && toArabicDigits(item.year), `مؤكد في ${item.catalogue}`].filter(Boolean).join(' · ')}</small><p>{item.why}</p></>
                 : <p>{item.text}</p>}
-              <div className="ai-buttons">{buttons(item)}</div>
+              <div className="as-buttons">{buttons(item)}</div>
             </article>
           ))}
-        </>
+        </section>
       )}
-      {left !== null && <p className="ai-left">بقي لك اليوم {toArabicDigits(left)} من الطلبات.</p>}
-    </Dialog>
+      <Quota quota={quota} own={own} />
+
+      {kept.length > 0 && (
+        <details className="as-kept">
+          <summary>نتائج سابقة لهذا الملف ({toArabicDigits(kept.length)})</summary>
+          {kept.map(b => (
+            <div key={b.id} className={`as-old${shown?.from?.id === b.id ? ' on' : ''}`}>
+              <button type="button" className="as-open" onClick={() => reopen(b)}>
+                <b>{ACTIONS.find(a => a.id === b.action)?.label}{b.items.some(i => i.used) ? ' · استُعمل' : ''}</b>
+                <small>{getRelativeTime(b.at)}{b.about ? ` · «${short(b.about, 40)}»` : ''}</small>
+              </button>
+              <button type="button" className="as-forget" onClick={() => forget(b)} aria-label="حذف هذه النتيجة" title="حذف">×</button>
+            </div>
+          ))}
+        </details>
+      )}
+    </div>
   );
 }

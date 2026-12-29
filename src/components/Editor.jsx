@@ -4,13 +4,37 @@ import { splitParagraphs } from '../utils';
 import ClassifierBadge from './ClassifierBadge';
 import LinkPreview from './LinkPreview';
 import useWordSuggestions from './WordSuggestions';
+import { Line, plainLine, toggleLines, wrapSelection } from '../markdown';
+
+export const NO_LABELS = { state: 'idle', rows: {} };
+
+const TOOLS = [
+  { label: 'عنوان', title: 'عنوان (# في أول السطر)', run: el => toggleLines(el, '## ') },
+  { label: 'غامق', title: 'غامق (Ctrl+B)', run: el => wrapSelection(el, '**') },
+  { label: 'مائل', title: 'مائل (Ctrl+I)', run: el => wrapSelection(el, '*') },
+  { label: 'اقتباس', title: 'اقتباس (> في أول السطر)', run: el => toggleLines(el, '> ') },
+  { label: 'قائمة', title: 'قائمة (* في أول السطر)', run: el => toggleLines(el, '* ') }
+];
+
+/* An invisible copy of the text behind it, to mark the place the assistant works on. */
+function Marked({ text, mark, kind }) {
+  const ref = useRef(null);
+  useEffect(() => { if (kind === 'added') ref.current?.scrollIntoView({ block: 'center', behavior: 'smooth' }); }, [mark?.start, mark?.end, kind]);
+  if (!mark) return null;
+  return (
+    <div className={`ed-back ${kind}`} aria-hidden="true">
+      {text.slice(0, mark.start)}
+      {mark.start === mark.end ? <span className="ed-here" ref={ref} /> : <mark ref={ref}>{text.slice(mark.start, mark.end)}</mark>}
+      {text.slice(mark.end)}{'\n'}
+    </div>
+  );
+}
 
 const SUGGEST_KEY = 'echo_word_suggestions';
 const readSuggest = () => { try { return localStorage.getItem(SUGGEST_KEY) !== 'off'; } catch { return true; } };
 
-export default function Editor({ projectId, node, content, onChange, onSelectionChange, onEchoClick, previewUrl, onOpenFiles, jump }) {
+export default function Editor({ projectId, node, content, onChange, onSelectionChange, onEchoClick, previewUrl, onOpenFiles, jump, labels, onLabels, place, preview, added }) {
   const [view, setView] = useState('write');
-  const [classifications, setClassifications] = useState({});
   const [echoes, setEchoes] = useState({});
   const textareaRef = useRef(null);
   const classifyTimer = useRef(null);
@@ -24,13 +48,14 @@ export default function Editor({ projectId, node, content, onChange, onSelection
   };
 
   /* Another file never shows the previous one's marks. */
-  useEffect(() => { setClassifications({}); setEchoes({}); }, [node?.id]);
+  useEffect(() => { setEchoes({}); }, [node?.id]);
 
   const isText = node && (node.type === 'txt' || node.type === 'md');
 
   /* Opened from a search result: show that paragraph. */
   const hit = useRef(null);
   useEffect(() => { if (jump) setView('formatted'); }, [jump]);
+  useEffect(() => { if (added) setView('write'); }, [added]);
   useEffect(() => { if (jump && view === 'formatted') hit.current?.scrollIntoView({ block: 'center' }); }, [jump, view, node?.id]);
 
   const grow = () => {
@@ -54,8 +79,8 @@ export default function Editor({ projectId, node, content, onChange, onSelection
     classifyTimer.current = setTimeout(async () => {
       const paragraphs = splitParagraphs(content);
       try {
-        await classifyParagraphs(node.id, paragraphs, () => alive, setClassifications);
-      } catch { /* classifier unavailable */ }
+        await classifyParagraphs(node.id, paragraphs.map(plainLine), () => alive, onLabels);
+      } catch (err) { if (alive) onLabels({ state: err?.code === 'classifier_missing' ? 'missing' : 'idle', rows: {} }); }
       try { await findEchoes(node.id, paragraphs, () => alive, setEchoes); }
       catch { /* the search model is not installed yet */ }
     }, 900);
@@ -65,13 +90,15 @@ export default function Editor({ projectId, node, content, onChange, onSelection
   const reportSelection = () => {
     const el = textareaRef.current;
     if (!el || !onSelectionChange) return;
-    const { selectionStart, selectionEnd, value } = el;
-    /* The selected text, or the whole line the cursor is in. */
-    const chosen = selectionEnd > selectionStart;
-    const lineEnd = value.indexOf('\n', selectionStart);
-    const start = chosen ? selectionStart : value.lastIndexOf('\n', selectionStart - 1) + 1;
-    const end = chosen ? selectionEnd : lineEnd < 0 ? value.length : lineEnd;
-    onSelectionChange({ text: value.slice(start, end), start, end });
+    const { selectionStart, selectionEnd } = el;
+    onSelectionChange({ start: selectionStart, end: selectionEnd });
+  };
+
+  const useTool = (tool) => { tool.run(textareaRef.current); reportSelection(); };
+  const onKeyDown = (e) => {
+    const tool = (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && { b: TOOLS[1], i: TOOLS[2] }[e.key.toLowerCase()];
+    if (tool) { e.preventDefault(); useTool(tool); return; }
+    suggestions.onKeyDown(e);
   };
 
   if (!node) {
@@ -128,12 +155,19 @@ export default function Editor({ projectId, node, content, onChange, onSelection
 
       <div className="page">
         {view === 'write' ? (<>
+          <div className="ed-tools" role="toolbar" aria-label="تنسيق">
+            {TOOLS.map(t => (
+              <button type="button" key={t.label} title={t.title} onMouseDown={(e) => e.preventDefault()} onClick={() => useTool(t)}>{t.label}</button>
+            ))}
+          </div>
+          <div className="ed-wrap">
+          <Marked text={content} mark={preview || added || place} kind={preview ? 'preview' : added ? 'added' : 'place'} />
           <textarea
             ref={textareaRef}
             className="editor-input"
             value={content}
             onChange={(e) => { onChange(e.target.value); suggestions.onTyped(e); }}
-            onKeyDown={suggestions.onKeyDown}
+            onKeyDown={onKeyDown}
             onBlur={suggestions.hide}
             onMouseDown={suggestions.hide}
             onSelect={reportSelection}
@@ -145,21 +179,23 @@ export default function Editor({ projectId, node, content, onChange, onSelection
             rows={1}
           />
           {suggestions.popup}
+          </div>
         </>) : (
           paragraphs.length === 0
             ? <p className="doc-empty">لا يوجد نص بعد</p>
             : paragraphs.map((para, i) => {
-              const c = classifications[i];
+              const c = labels.rows[i]?.show ? labels.rows[i] : null;
               const isPoem = c?.label === 'شعر';
+              const poemGoesOn = isPoem && labels.rows[i + 1]?.show && labels.rows[i + 1].label === 'شعر' && !echoes[i];
               /* One label for a run of the same kind: a poem is not marked verse by verse. */
               let next = i + 1;
               while (next < paragraphs.length && !paragraphs[next].trim()) next++;
-              const showLabel = !!c && classifications[next]?.label !== c.label;
+              const showLabel = !!c && !(labels.rows[next]?.show && labels.rows[next].label === c.label);
               const hasChips = showLabel || !!echoes[i];
               return (
-                <div className={i === hitIndex ? 'p found' : 'p'} key={i} ref={i === hitIndex ? hit : null}>
+                <div className={`p${i === hitIndex ? ' found' : ''}${poemGoesOn ? ' verse' : ''}`} key={i} ref={i === hitIndex ? hit : null}>
                   <div className={isPoem ? 't ed-poem' : 't'}>
-                    <p className="ed-para">{para}</p>
+                    <Line line={para} />
                   </div>
                   {hasChips && (
                     <div className="chip-slot">

@@ -104,7 +104,7 @@ export default function SnapshotsSidebar({ nodeId, currentContent, refreshKey, o
   return (
     <>
       <div className="side-head">
-        <span className="side-title">اللقطات</span>
+        <span className="side-title">لقطات هذا الملف</span>
         <span className="side-actions">
           <button type="button" className="side-link" disabled={!nodeId} onClick={addSnapshot}>
             + إضافة

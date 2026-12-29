@@ -24,7 +24,7 @@ export const findEchoes = async (nodeId, paragraphs, isCurrent, onUpdate) => {
   }
 };
 
-/* The writer's own classifier. Only sure labels of the types it is reliable at are shown. */
+/* The writer's own classifier. `show` marks the sure labels of the types it is reliable at. */
 export const classifyParagraphs = async (nodeId, paragraphs, isCurrent, onUpdate) => {
   let pending = 1;
   while (pending > 0 && isCurrent()) {
@@ -32,8 +32,11 @@ export const classifyParagraphs = async (nodeId, paragraphs, isCurrent, onUpdate
       method: 'POST', body: { user_id: localUserIdFor(), node_id: nodeId, paragraphs }, timeoutMs: 120000
     });
     if (!isCurrent()) return;
-    onUpdate(Object.fromEntries(r.labels.filter(l => l.show).map(l => [l.paragraph, { label: l.type, confidence: l.confidence }])));
     pending = r.pending;
+    onUpdate({
+      state: pending ? 'reading' : 'ready',
+      rows: Object.fromEntries(r.labels.map(l => [l.paragraph, { label: l.type, confidence: l.confidence, certainty: l.certainty, show: l.show }]))
+    });
   }
 };
 

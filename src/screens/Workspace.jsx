@@ -9,11 +9,11 @@ import { useApp } from '../context/AppContext';
 import { loadFontPrefs } from '../fonts';
 import DeskBar from '../components/DeskBar';
 import FileTree from '../components/FileTree';
-import Editor from '../components/Editor';
+import Editor, { NO_LABELS } from '../components/Editor';
 import TabsBar from '../components/TabsBar';
 import SnapshotsSidebar from '../components/SnapshotsSidebar';
 import NewFileDialog from '../components/NewFileDialog';
-import { insertText } from '../insert';
+import { follow, insertText } from '../insert';
 import AssistantPanel from '../components/AssistantPanel';
 import ProjectAnalysis from '../components/ProjectAnalysis';
 import EchoDialog from '../components/EchoDialog';
@@ -21,16 +21,15 @@ import ConfirmDialog from '../components/ConfirmDialog';
 import HelperGate, { useHelper } from '../components/HelperGate';
 import '../styles/workspace.css';
 
-const NO_SELECTION = { text: '', start: null, end: null };
 const PANES_KEY = 'echo_panes';
 
 const readPanes = () => {
   try {
     const s = JSON.parse(localStorage.getItem(PANES_KEY) || '{}');
     const narrow = typeof window !== 'undefined' && window.innerWidth < 1000;
-    return { tree: narrow ? s.tree === true : s.tree !== false, snap: narrow ? s.snap === true : s.snap !== false };
+    return { tree: narrow ? s.tree === true : s.tree !== false, snap: narrow ? s.snap === true : s.snap !== false, tab: s.tab === 'snapshots' ? 'snapshots' : 'assistant' };
   } catch {
-    return { tree: true, snap: true };
+    return { tree: true, snap: true, tab: 'assistant' };
   }
 };
 
@@ -57,7 +56,12 @@ export default function Workspace() {
   const [tabIds, setTabIds] = useState([]);
   const [activeId, setActiveId] = useState(null);
   const [node, setNode] = useState(null);
-  const [selection, setSelection] = useState(NO_SELECTION);
+  const [selection, setSelection] = useState(null);            // where the cursor or selection is: { start, end }
+  const [settingsKey, setSettingsKey] = useState(0);
+  const [labels, setLabels] = useState(NO_LABELS);
+  const [preview, setPreview] = useState(null);                // what a hovered button would change
+  const [added, setAdded] = useState(null);                    // what was just put in
+  const [undo, setUndo] = useState(null);                      // { id, before, after }
   const [saveStatus, setSaveStatus] = useState('idle');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -65,7 +69,6 @@ export default function Workspace() {
   const [panes, setPanes] = useState(readPanes);
   const [dialogParent, setDialogParent] = useState(undefined);
   const [dialogNames, setDialogNames] = useState([]);
-  const [assistantOpen, setAssistantOpen] = useState(false);
   const [showAnalysis, setShowAnalysis] = useState(false);
   const [jump, setJump] = useState(null);   // { nodeId, paragraph } from a library search
   const [echoSnippet, setEchoSnippet] = useState(null);
@@ -179,7 +182,7 @@ export default function Workspace() {
     setActiveId(id);
     setTextVersion(v => v + 1);
     setSaveStatus(pending.current.has(id) || saving.current.has(id) ? 'saving' : 'idle');
-    setSelection(NO_SELECTION);
+    setSelection(null); setLabels(NO_LABELS); setPreview(null); setAdded(null);
 
     /* Stored pdf/png: fetch the bytes over loopback and view them as a blob. */
     if ((n?.type === 'pdf' || n?.type === 'png') && n?.hasFile && !previewUrls.current[id]) {
@@ -292,7 +295,12 @@ export default function Workspace() {
     timers.current.set(id, setTimeout(() => saveNow(id), 800));
   };
 
-  const handleChange = (value) => { if (activeId !== null) queueSave(activeId, value); };
+  const handleChange = (value) => {
+    if (activeId === null) return;
+    setSelection(s => follow(s, cache.current.get(activeId) ?? '', value));
+    setAdded(null);
+    queueSave(activeId, value);
+  };
 
   useEffect(() => {
     const onKey = (e) => {
@@ -392,25 +400,35 @@ export default function Workspace() {
 
   /* Snapshot first, then splice, then save. Nothing is applied without a
      rollback point on the helper. */
-  const handleApply = async (added, how) => {
+  const handleApply = async (text, how, place) => {
     const id = activeRef.current;
-    if (!id) return;
-    const text = cache.current.get(id) ?? '';
-    const next = insertText(text, selection, added, how);
-    if (next === null) { setError('تغيّر النص منذ تحديده. حدّده من جديد.'); return; }
+    if (!id || !place) return;
+    const before = cache.current.get(id) ?? '';
+    const next = insertText(before, place, text, how);
 
     try {
-      await createSnapshot(id, 'قبل الإضافة', true, 'auto_before_ai', text);
+      await createSnapshot(id, 'قبل الإضافة', true, 'auto_before_ai', before);
     } catch (err) {
       setError(err?.message || 'تعذّر إنشاء اللقطة');
       return;
     }
+    if (id !== activeRef.current || cache.current.get(id) !== before) { setError('تغيّر النص قبل الإضافة، فلم نضف شيئًا. أعد المحاولة.'); return; }
 
-    queueSave(id, next);
-    setSelection(NO_SELECTION);
-    setBanner('تمت الإضافة بعد إنشاء لقطة «قبل الإضافة» تلقائيًا');
+    queueSave(id, next.text);
+    setSelection({ start: next.end, end: next.end });
+    setAdded({ start: next.start, end: next.end });
+    setUndo({ id, before, after: next.text });
     setSnapshotKey(k => k + 1);
     await saveNow(id);
+  };
+
+  /* Only while nothing else was written since; after that, the snapshot is the way back. */
+  const canUndo = undo && undo.id === activeId && content === undo.after;
+  const handleUndo = () => {
+    setAdded(null);
+    setSelection(null);
+    queueSave(undo.id, undo.before);
+    setUndo(null);
   };
 
   const handleRestored = async (name) => {
@@ -435,8 +453,8 @@ export default function Workspace() {
     <div className="ws-page">
       <DeskBar
         saveStatus={saveStatus}
-        onAssistant={() => setAssistantOpen(true)}
-        onSettingsChanged={() => user?.id && loadFontPrefs(user.id)}
+        onAssistant={() => { setPane('snap', true); setPane('tab', 'assistant'); }}
+        onSettingsChanged={() => { setSettingsKey(k => k + 1); if (user?.id) loadFontPrefs(user.id); }}
         startExtra={
           <>
             <button type="button" className="bar-link" onClick={() => navigate('/projects')}>المشاريع</button>
@@ -495,6 +513,13 @@ export default function Workspace() {
                 <button type="button" onClick={() => setBanner('')} aria-label="إغلاق">×</button>
               </div>
             )}
+            {canUndo && (
+              <div className="page-banner sheet-banner" role="status">
+                <span>أُضيف النص حيث تراه مظللًا، وحُفظت لقطة قبله.</span>
+                <button type="button" className="undo" onClick={handleUndo}>تراجع</button>
+                <button type="button" onClick={() => { setUndo(null); setAdded(null); }} aria-label="إغلاق">×</button>
+              </div>
+            )}
             {error && (
               <div className="warning sheet-banner" role="alert">
                 {error}
@@ -515,6 +540,11 @@ export default function Workspace() {
               content={content}
               onChange={handleChange}
               onSelectionChange={setSelection}
+              labels={labels}
+              onLabels={setLabels}
+              place={panes.snap && panes.tab === 'assistant' ? selection : null}
+              preview={preview}
+              added={added}
               onEchoClick={setEchoSnippet}
               jump={jump?.nodeId === activeId ? jump : null}
               previewUrl={node ? previewUrls.current[node.id] : null}
@@ -524,24 +554,42 @@ export default function Workspace() {
             <div className="sheet-foot">صدى · يُحفظ نصك تلقائيًا على هذا الجهاز</div>
           </main>
 
-          <aside className={`side side-end${panes.snap ? '' : ' closed'}`} aria-label="لقطات الملف">
+          <aside className={`side side-end${panes.snap ? '' : ' closed'}`} aria-label="المساعد واللقطات">
             {panes.snap ? (
               <div className="side-inner">
-                <SnapshotsSidebar
+                <div className="side-head">
+                  <div className="seg side-tabs" role="tablist">
+                    {[['assistant', 'المساعد'], ['snapshots', 'اللقطات']].map(([id, label]) => (
+                      <button type="button" key={id} role="tab" aria-selected={panes.tab === id} className={panes.tab === id ? 'on' : ''} onClick={() => setPane('tab', id)}>{label}</button>
+                    ))}
+                  </div>
+                  <button type="button" className="side-collapse" onClick={() => setPane('snap', false)} aria-label="طي العمود" title="طي"><ChevLeft /></button>
+                </div>
+                {panes.tab === 'assistant' ? <AssistantPanel
+                  projectId={projectId}
+                  nodeId={activeId}
+                  isText={!!node && (node.type === 'txt' || node.type === 'md')}
+                  content={content}
+                  place={selection}
+                  labels={labels}
+                  onApply={handleApply}
+                  onPreview={setPreview}
+                  onBeforeAnalysis={saveAll}
+                  settingsKey={settingsKey}
+                /> : <SnapshotsSidebar
                   nodeId={activeId}
                   currentContent={content}
                   refreshKey={snapshotKey}
                   onBeforeRead={() => (activeId === null ? Promise.resolve(true) : saveNow(activeId))}
                   onRestored={handleRestored}
-                  onCollapse={() => setPane('snap', false)}
-                />
+                />}
               </div>
             ) : (
               <div className="side-rail">
-                <button type="button" className="rail-btn" onClick={() => setPane('snap', true)} aria-label="فتح عمود اللقطات" title="اللقطات">
+                <button type="button" className="rail-btn" onClick={() => setPane('snap', true)} aria-label="فتح عمود المساعد واللقطات" title="المساعد واللقطات">
                   <ChevRight />
                 </button>
-                <span className="rail-label">اللقطات</span>
+                <span className="rail-label">المساعد واللقطات</span>
               </div>
             )}
           </aside>
@@ -553,18 +601,6 @@ export default function Workspace() {
           existingNames={dialogNames}
           onCreate={handleCreate}
           onClose={() => setDialogParent(undefined)}
-        />
-      )}
-
-      {assistantOpen && (
-        <AssistantPanel
-          projectId={projectId}
-          nodeId={activeId}
-          content={content}
-          selection={selection}
-          onApply={handleApply}
-          onBeforeAnalysis={saveAll}
-          onClose={() => setAssistantOpen(false)}
         />
       )}
 
