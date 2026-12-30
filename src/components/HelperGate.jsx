@@ -5,7 +5,7 @@ import '../styles/helper.css';
 
 export const useHelper = () => useSyncExternalStore(subscribeHelper, getHelperState, getHelperState);
 
-const DOWNLOAD = 'https://github.com/AdelRassoul/echo-helper/releases/latest/download/EchoSetup.exe';
+const DOWNLOAD = '/EchoSetup.exe';   // put beside the site by scripts/installer.mjs
 const START = 'echo-helper://start';   // the installer teaches Windows this address
 const onWindows = /Windows/.test(navigator.userAgent);
 
@@ -68,7 +68,7 @@ export default function HelperGate({ children, writing = false }) {
         {!away && outdated && onWindows && (
           <div className="helper-old" role="status">
             <span>يوجد إصدار أحدث من المساعد، وبعض الميزات تحتاج إليه.</span>
-            {health?.can_update ? <UpdateButton /> : <a href={DOWNLOAD}>نزّل التحديث</a>}
+            {health?.can_update ? <UpdateButton /> : <a href={DOWNLOAD} download>نزّل التحديث</a>}
           </div>
         )}
         {children}
@@ -97,7 +97,7 @@ export default function HelperGate({ children, writing = false }) {
             <p className="helper-line">عملك محفوظ على جهازك. شغّل المساعد وستعود هذه الصفحة وحدها.</p>
             <div className="helper-acts">
               {onWindows && <a className="helper-retry" href={START}>شغّل المساعد</a>}
-              {onWindows && <a className="helper-link" href={DOWNLOAD}>أعد تثبيته</a>}
+              {onWindows && <a className="helper-link" href={DOWNLOAD} download>أعد تثبيته</a>}
             </div>
           </>
         ) : (
@@ -110,7 +110,7 @@ export default function HelperGate({ children, writing = false }) {
               <li>ارجع إلى هنا. ستفتح الصفحة وحدها.</li>
             </ol>
             <div className="helper-acts">
-              <a className="helper-retry" href={DOWNLOAD}>نزّل المساعد</a>
+              <a className="helper-retry" href={DOWNLOAD} download>نزّل المساعد</a>
               <a className="helper-link" href={START}>ثبّتّه من قبل؟ شغّله</a>
             </div>
           </>
