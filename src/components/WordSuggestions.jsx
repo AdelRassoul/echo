@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { rememberChoice, suggestWords } from '../api/writing';
+import { addOwnWord, getCorrections, rememberChoice, suggestWords } from '../api/writing';
+import { spellingChanged } from './Spelling';
 
 const LETTER = /[\u0621-\u063a\u0641-\u065f\u0670-\u06d3]/;
 const TAIL = /([\u0621-\u063a\u0640-\u065f\u0670-\u06d3]*)$/;
@@ -22,9 +23,12 @@ function caretPosition(el, index) {
 }
 
 const fold = (w) => w.replace(/[\u064b-\u065f\u0670\u0640]/g, '').replace(/[أإآٱ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه');
-const FROM = { language: '', picked: 'اخترتها من قبل', project: 'من كتابتك', library: 'من مكتبتك' };
+const FROM = { language: '', picked: 'اخترتها من قبل', project: 'من كتابتك', library: 'من مكتبتك', spelling: 'تصحيح' };
 const isSentence = (i) => i.source === 'history' || i.source === 'echo';
 const PAUSE = 450;   // a next word is offered only when the writer stops for a moment
+
+/* The one or more words before a place, in the same sentence. */
+const wordsBefore = (line) => line.split(/[^\u0621-\u063a\u0640-\u065f\u0670-\u06d3 ]/).pop().trim().split(/ +/).filter(Boolean).slice(-4);
 
 /* The word list at the caret. Arrows move, Tab takes, Escape closes. Enter takes only after
    moving in the list, so it still starts a new line. Typing is never blocked or changed. */
@@ -94,9 +98,44 @@ export default function useWordSuggestions(textarea, projectId, enabled) {
     }, prefix ? 60 : PAUSE);
   }, [enabled, projectId, textarea]);
 
+  /* The same list for a misspelled word: its corrections, or leaving it as it is. */
+  const openFix = useCallback(async (mark, onIgnore) => {
+    const el = textarea.current;
+    if (!el) return;
+    seq.current++;
+    clearTimeout(timer.current);
+    const mine = seq.current;
+    const line = el.value.slice(Math.max(0, mark.start - 200), mark.start).split('\n').pop();
+    let found = [];
+    try { found = await getCorrections(mark.word, wordsBefore(line)); } catch { /* the two choices below still help */ }
+    if (mine !== seq.current || el.value.slice(mark.start, mark.end) !== mark.word) return;
+    moved.current = true;   // the list was asked for, so Enter takes
+    setAt(0);
+    setShown({
+      fix: mark, prefix: '', caret: mark.end, line: parseFloat(getComputedStyle(el).lineHeight) || 40, ...caretPosition(el, mark.end),
+      items: [
+        ...found.map(text => ({ text, source: 'language' })),
+        { text: `أضف «${mark.word}» إلى معجمي`, run: () => addOwnWord(mark.word).then(spellingChanged).catch(() => {}) },
+        { text: 'تجاهلها في هذا الملف', run: () => onIgnore(mark.word) }
+      ]
+    });
+  }, [textarea]);
+
   const accept = (item) => {
     const word = item.text;
     const el = textarea.current;
+    if (item.run) { hide(); el?.focus(); item.run(); return; }
+    if (el && shown?.fix) {
+      const { start, end, word: was } = shown.fix;
+      hide();
+      if (el.value.slice(start, end) !== was) return;
+      el.focus();
+      el.setSelectionRange(start, end);
+      document.execCommand('insertText', false, word);
+      taken.current = true;
+      hide();
+      return;
+    }
     if (!el || !shown || el.selectionStart !== shown.caret) { hide(); return; }
     const { prefix, caret, before } = shown;
     hide();
@@ -106,7 +145,7 @@ export default function useWordSuggestions(textarea, projectId, enabled) {
     /* execCommand keeps Ctrl+Z working, which setting the value would break. */
     document.execCommand('insertText', false, word + (next && /\s/.test(next) ? '' : ' '));
     taken.current = true;
-    if (!isSentence(item)) rememberChoice(before, word);
+    if (!isSentence(item) && item.source !== 'spelling') rememberChoice(before, word);
     hide();
   };
 
@@ -125,9 +164,10 @@ export default function useWordSuggestions(textarea, projectId, enabled) {
   };
 
   const popup = shown && (
-    <div className="ws-words" ref={list} role="listbox" aria-label="كلمات مقترحة">
+    <div className="ws-words" ref={list} role="listbox" aria-label={shown.fix ? 'تصحيحات' : 'كلمات مقترحة'}>
+      {shown.fix && shown.items.length === 2 && <p className="none">لا تصحيح قريب لهذه الكلمة.</p>}
       {shown.items.map((item, i) => { const { text, source } = item; return (
-        <button type="button" key={text} role="option" className={isSentence(item) ? `line${i && isSentence(shown.items[i - 1]) ? '' : ' first'}` : undefined} aria-selected={i === at} tabIndex={-1} onMouseDown={(e) => { e.preventDefault(); accept(item); }}>
+        <button type="button" key={text} role="option" className={isSentence(item) ? `line${i && isSentence(shown.items[i - 1]) ? '' : ' first'}` : item.run ? `act${shown.items[i - 1]?.run ? '' : ' first'}` : undefined} aria-selected={i === at} tabIndex={-1} onMouseDown={(e) => { e.preventDefault(); accept(item); }}>
           <span>{shown.prefix && text.startsWith(shown.prefix) ? <><i>{shown.prefix}</i>{text.slice(shown.prefix.length)}</> : text}</span>
           {FROM[source] && <small>{FROM[source]}</small>}
           {isSentence(item) && <small>{source === 'history' ? 'كتبتها في' : 'من كتاب'} «{item.from}»</small>}
@@ -136,5 +176,5 @@ export default function useWordSuggestions(textarea, projectId, enabled) {
       <div className="ws-keys" aria-hidden="true"><span><kbd>↑</kbd> <kbd>↓</kbd> تنقّل</span><span><kbd>Tab</kbd> اختر</span><span><kbd>Esc</kbd> أغلق</span></div>
     </div>
   );
-  return { onTyped, onKeyDown, hide, popup };
+  return { onTyped, onKeyDown, hide, popup, openFix };
 }

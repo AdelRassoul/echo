@@ -14,6 +14,13 @@ export const rememberChoice = (before, text) => helperFetch('/writing/chosen', {
 export const getLearned = async () => (await helperFetch(`/writing/learned?user_id=${localUserIdFor()}`)).picked;
 export const forgetLearned = () => helperFetch(`/writing/learned?user_id=${localUserIdFor()}`, { method: 'DELETE' });
 
+/* Spelling: each different word goes to the helper once, never the text. */
+export const checkSpelling = async (projectId, words) => (await helperFetch('/writing/spelling', { method: 'POST', body: { user_id: localUserIdFor(), project_id: Number(projectId), words }, timeoutMs: 30000 })).wrong;
+export const getCorrections = async (word, before) => (await helperFetch('/writing/corrections', { method: 'POST', body: { word, before: before.join(' ') } })).items;
+export const addOwnWord = (word) => helperFetch('/writing/dictionary', { method: 'POST', body: { user_id: localUserIdFor(), word } });
+export const getOwnWords = async () => (await helperFetch(`/writing/dictionary?user_id=${localUserIdFor()}`)).words;
+export const removeOwnWord = (word) => helperFetch(`/writing/dictionary?user_id=${localUserIdFor()}&word=${encodeURIComponent(word)}`, { method: 'DELETE' });
+
 /* Computes new paragraphs in small steps; `onUpdate` gets the full picture after each. */
 export const findEchoes = async (nodeId, paragraphs, isCurrent, onUpdate) => {
   let pending = 1;

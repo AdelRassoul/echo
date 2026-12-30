@@ -11,6 +11,7 @@ import AiKeySection from './AiKeySection';
 import BackupSection from './BackupSection';
 import { WAKING } from '../api/client';
 import { useHelper } from './HelperGate';
+import { SpellingSettings } from './Spelling';
 
 const Seg = ({ label, value, options, onPick }) => (
   <div style={{ marginBottom: 18 }}>
@@ -140,6 +141,7 @@ export default function SettingsDialog({ onClose }) {
                 onPick={(v) => changeFont({ editorLine: v })}
               />
 
+              <SpellingSettings />
               <LearnedRow />
 
               <h3 style={{ fontSize: 17, fontWeight: 700, margin: '32px 0 14px' }}>مفتاح الذكاء الاصطناعي</h3>

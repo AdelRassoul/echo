@@ -391,6 +391,12 @@
 }
 .ws-page .ed-back mark{color:transparent;background:var(--fb);border-radius:4px}
 .ws-page .ed-back.added mark{background:var(--soft);box-shadow:0 0 0 1px var(--muted)}
+.ws-page .ed-back.spell i{font-style:normal;text-decoration:underline wavy var(--text) 1.3px;text-underline-offset:.32em;text-decoration-skip-ink:none}
+.ws-page .ws-words button.act span{font:400 13px/2 'Readex Pro',sans-serif}
+.ws-page .ws-words button.act.first{margin-top:11px;position:relative}
+.ws-page .ws-words button.act.first::before{content:'';position:absolute;inset:-6px 8px auto;border-top:1px solid var(--pb)}
+.ws-page .ws-words .none{margin:6px 12px;font-size:13px;color:var(--muted)}
+.ws-page .ws-suggest.sp-next{color:var(--text)}
 .ws-page .ed-here{position:relative}
 .ws-page .ed-here::after{content:'';position:absolute;inset-block:-.1em;inset-inline-start:-1px;width:3px;border-radius:2px;background:var(--text);height:1.3em}
 .ws-page .ed-wrap:focus-within .ed-back.place{opacity:0}

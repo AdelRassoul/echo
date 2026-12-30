@@ -1,9 +1,10 @@
 import { useState, useEffect, useRef } from 'react';
 import { classifyParagraphs, findEchoes } from '../api/writing';
-import { splitParagraphs } from '../utils';
+import { splitParagraphs, toArabicDigits } from '../utils';
 import ClassifierBadge from './ClassifierBadge';
 import LinkPreview from './LinkPreview';
 import useWordSuggestions from './WordSuggestions';
+import { SpellingMarks, useSpelling, useSpellingSwitch } from './Spelling';
 import { Line, plainLine, toggleLines, wrapSelection } from '../markdown';
 
 export const NO_LABELS = { state: 'idle', rows: {} };
@@ -53,6 +54,20 @@ export default function Editor({ projectId, node, content, onChange, onSelection
   const isText = node && (node.type === 'txt' || node.type === 'md');
   const isMd = node?.type === 'md';   // in a plain text file a mark is only a character
 
+  const [spellingOn] = useSpellingSwitch();
+  const spelling = useSpelling(projectId, node?.id, content || '', !!isText && spellingOn && view === 'write');
+  const fixAt = (mark) => mark && suggestions.openFix(mark, spelling.ignore);
+  const markAt = (i) => spelling.marks.find(m => i >= m.start && i <= m.end);
+  const fixNext = () => {
+    const el = textareaRef.current;
+    const mark = spelling.marks.find(m => m.end > el.selectionEnd) || spelling.marks[0];
+    if (!mark) return;
+    el.focus({ preventScroll: true });
+    el.setSelectionRange(mark.end, mark.end);
+    el.parentNode.querySelector(`.spell [data-at="${mark.start}"]`)?.scrollIntoView({ block: 'center' });
+    fixAt(mark);
+  };
+
   /* Opened from a search result: show that paragraph. */
   const hit = useRef(null);
   useEffect(() => { if (jump) setView('formatted'); }, [jump]);
@@ -99,6 +114,7 @@ export default function Editor({ projectId, node, content, onChange, onSelection
   const onKeyDown = (e) => {
     const tool = isMd && (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && { b: TOOLS[1], i: TOOLS[2] }[e.key.toLowerCase()];
     if (tool) { e.preventDefault(); useTool(tool); return; }
+    if ((e.ctrlKey || e.metaKey) && e.code === 'Period') { e.preventDefault(); fixAt(markAt(e.target.selectionStart)); return; }
     suggestions.onKeyDown(e);
   };
 
@@ -148,6 +164,11 @@ export default function Editor({ projectId, node, content, onChange, onSelection
             اقتراح الكلمات: {suggest ? 'مفعّل' : 'متوقف'}
           </button>
         )}
+        {view === 'write' && isText && spelling.marks.length > 0 && (
+          <button type="button" className="ws-suggest sp-next" onMouseDown={(e) => e.preventDefault()} onClick={fixNext} title="انتقل إلى الكلمة التالية (Ctrl+. عند الكلمة)">
+            الإملاء: {toArabicDigits(spelling.marks.length)} للمراجعة
+          </button>
+        )}
         <div className="seg vm" role="group" aria-label="طريقة العرض">
           <button type="button" className={view === 'write' ? 'on' : ''} onClick={() => setView('write')}>كتابة</button>
           <button type="button" className={view === 'formatted' ? 'on' : ''} onClick={() => setView('formatted')}>{isMd ? 'عرض منسّق' : 'قراءة'}</button>
@@ -163,19 +184,20 @@ export default function Editor({ projectId, node, content, onChange, onSelection
           </div>}
           <div className="ed-wrap">
           <Marked text={content} mark={preview || added || place} kind={preview ? 'preview' : added ? 'added' : 'place'} />
+          <SpellingMarks text={content} marks={spelling.marks} />
           <textarea
             ref={textareaRef}
             className="editor-input"
             value={content}
-            onChange={(e) => { onChange(e.target.value); suggestions.onTyped(e); }}
+            onChange={(e) => { spelling.typed(e.target.selectionEnd); onChange(e.target.value); suggestions.onTyped(e); }}
             onKeyDown={onKeyDown}
-            onBlur={suggestions.hide}
+            onBlur={() => { suggestions.hide(); spelling.rest(); }}
             onMouseDown={suggestions.hide}
             onSelect={reportSelection}
             onKeyUp={reportSelection}
-            onClick={reportSelection}
+            onClick={(e) => { reportSelection(); spelling.rest(); const { selectionStart: a, selectionEnd: b } = e.target; if (a === b) fixAt(markAt(a)); }}
             placeholder="ابدأ الكتابة هنا..."
-            spellCheck
+            spellCheck={!spellingOn}
             lang="ar"
             rows={1}
           />

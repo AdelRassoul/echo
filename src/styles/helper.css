@@ -81,3 +81,8 @@
 :is(.ws-page, .pl-room) .helper-old :is(a, button) { color: inherit; font: inherit; text-decoration: underline; text-underline-offset: 4px; background: none; border: 0; padding: 0; cursor: pointer; }
 .helper-old b { font-weight: 500; }
 .dev-here{margin-inline-start:10px;padding:2px 9px;border:1px solid var(--rule);border-radius:8px;font-size:12px;font-weight:500;color:var(--ink-soft)}
+.sp-own { margin: 4px 0 14px; font-size: 14px; }
+.sp-own summary { cursor: pointer; }
+.sp-own div { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.sp-own span { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--rule); border-radius: 9px; padding: 3px 10px; }
+.sp-own button { background: none; border: 0; padding: 0 2px; cursor: pointer; color: inherit; font-size: 15px; }
