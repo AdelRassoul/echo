@@ -18,12 +18,28 @@ export const SERVICES = [
 const read = (k) => { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch { return null; } };
 const keyName = () => `echo_ai_key:${readSession()?.username || ''}`;
 const countName = () => `echo_ai_used:${readSession()?.username || ''}`;
-const today = () => new Date().toISOString().slice(0, 10);
+/* Google's day ends at midnight in California; the others count by UTC. */
+const today = (service) => new Intl.DateTimeFormat('en-CA', { timeZone: service === 'gemini' ? 'America/Los_Angeles' : 'UTC' }).format(new Date());
+const leftName = () => `echo_ai_left:${readSession()?.username || ''}`;
+const idOf = (own) => `${own.service} ${own.model}`;   // services limit each model by itself
 
 export const readOwnKey = () => read(keyName());
 export const saveOwnKey = (own) => localStorage.setItem(keyName(), JSON.stringify(own));
 export const removeOwnKey = () => localStorage.removeItem(keyName());
-export const ownUsedToday = () => { const c = read(countName()); return c?.day === today() ? c.used : 0; };
+export const ownUsedToday = (own = readOwnKey()) => { const c = read(countName()); return own && c?.day === today(own.service) && c.id === idOf(own) ? c.used : 0; };
+const keepLeft = (own, left) => { try { localStorage.setItem(leftName(), JSON.stringify({ ...left, id: idOf(own), day: today(own.service) })); } catch { /* only a display */ } };
+
+/* What is left on the writer's own key: { left, limit, per: 'day' | 'window' | 'usd', counted }, or null.
+   Groq and OpenAI say it with each answer, OpenRouter when asked. Google does not, so there
+   Echo subtracts its own count from the limit the writer copied. */
+export const getKeyLeft = async () => {
+  const own = readOwnKey();
+  if (!own) return null;
+  if (own.service === 'gemini') return own.daily ? { left: Math.max(0, own.daily - ownUsedToday(own)), limit: own.daily, per: 'day', counted: true } : null;
+  if (own.service === 'openrouter') return (await cloud('key-left', { own: { service: own.service, key: own.key, model: own.model } })).key_left;
+  const last = read(leftName());
+  return last?.id === idOf(own) && last.day === today(own.service) ? last : null;
+};
 
 const cloud = (path, body, timeoutMs = 120000) => request(`/ai/${path}`, { body: { token: readSession()?.token || '', ...body }, timeoutMs });
 
@@ -33,7 +49,10 @@ const ask = async (path, body) => {
   let r;
   try { r = await cloud(path, own ? { ...body, own: { service: own.service, key: own.key, model: own.model } } : body); }
   finally { onTheWay--; }
-  if (own) { try { localStorage.setItem(countName(), JSON.stringify({ day: today(), used: ownUsedToday() + 1 })); } catch { /* only a counter */ } }
+  if (own) {
+    try { localStorage.setItem(countName(), JSON.stringify({ day: today(own.service), id: idOf(own), used: ownUsedToday(own) + 1 })); } catch { /* only a counter */ }
+    if (r.key_left) keepLeft(own, r.key_left);
+  }
   return r;
 };
 

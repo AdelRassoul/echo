@@ -4,7 +4,7 @@ import { MAX_REFS, findReferences } from '../api/library';
 import References from './References';
 import { downloadClassifier, getClassifier, getProjectAnalysis } from '../api/writing';
 import {
-  MAX_TEXT, MOST_AROUND, SERVICES, canAskAi, costOf, copiedFrom, getQuota, markUsed, ownUsedToday, readOwnKey, saveResults, suggestBooks, webSnippets, write
+  MAX_TEXT, MOST_AROUND, SERVICES, canAskAi, costOf, copiedFrom, getKeyLeft, getQuota, markUsed, ownUsedToday, readOwnKey, saveResults, suggestBooks, webSnippets, write
 } from '../api/ai';
 import { getSettings, updateSettings } from '../api/local';
 import { follow, isCursor } from '../insert';
@@ -108,8 +108,35 @@ function KindCard({ labels, index, passage, onReady }) {
 }
 
 /* What is left today: Echo's shared limit, or the writer's own key. */
+function OwnQuota({ own }) {
+  const [left, setLeft] = useState(undefined);   // undefined while asking
+  useEffect(() => {   // `own` is a new object after each request
+    let alive = true;
+    getKeyLeft().then(l => { if (alive) setLeft(l); }).catch(() => { if (alive) setLeft(null); });
+    return () => { alive = false; };
+  }, [own]);
+  const label = SERVICES.find(s => s.id === own.service)?.label;
+  const used = `${toArabicDigits(ownUsedToday(own))} طلبًا اليوم من هذا المتصفح`;
+  if (!left) {
+    return (
+      <div className="as-quota"><span>مفتاحك في {label}</span>
+        <small>{used}. {own.service === 'gemini' ? 'لا تخبرنا Google بما بقي. اكتب حدّك اليومي في الإعدادات لنحسبه لك.'
+          : own.service === 'openrouter' ? (left === undefined ? 'نسأل عما بقي…' : 'لم تذكر الخدمة حدًّا لهذا المفتاح.') : 'يظهر ما بقي بعد أول طلب.'}</small>
+      </div>
+    );
+  }
+  const n = (x) => toArabicDigits(x);
+  return (
+    <div className="as-quota">
+      <span>{left.per === 'usd' ? `بقي ${n(left.left)} من ${n(left.limit)} دولار على مفتاحك` : `بقي ${left.counted ? 'نحو ' : ''}${n(left.left)} من ${n(left.limit)} طلبًا ${left.per === 'day' ? 'اليوم ' : ''}على مفتاحك`}</span>
+      <div className="an-bar" aria-hidden="true"><i style={{ width: `${Math.min(100, Math.round((left.left / Math.max(left.per === 'usd' ? .01 : 1, left.limit)) * 100))}%` }} /></div>
+      <small>{left.counted ? `بحسب عدّ صدى: ${used}. استعمال المفتاح في مكان آخر لا يظهر هنا.` : `بحسب ${label}، لنموذج `}{!left.counted && <bdi>{own.model}</bdi>}{left.per === 'window' && '. تتجدد هذه الحصة تلقائيًا.'}</small>
+    </div>
+  );
+}
+
 function Quota({ quota, own }) {
-  if (own) return <div className="as-quota"><span>مفتاحك في {SERVICES.find(s => s.id === own.service)?.label}</span><small>{toArabicDigits(ownUsedToday())} طلبًا اليوم من هذا المتصفح. الحد تضعه الخدمة.</small></div>;
+  if (own) return <OwnQuota own={own} />;
   if (!quota) return null;
   if (!quota.ready) return <div className="as-quota"><span>المساعد الذكي غير مفعّل على الخادم</span><small>أضف مفتاحك من الإعدادات لتستعمله.</small></div>;
   return (
@@ -379,6 +406,7 @@ export default function AssistantPanel({ projectId, nodeId, isText, content, pla
         <div className="as-actions">{['library', 'web', 'books'].map(verb)}</div>
       </section>
 
+      <Quota quota={quota} own={own} />
       {note && <p className="as-says" role="status">{note}</p>}
       {error && <div className="lb-error" role="alert">{error}</div>}
       {shown && (
@@ -402,7 +430,6 @@ export default function AssistantPanel({ projectId, nodeId, isText, content, pla
           ))}
         </section>
       )}
-      <Quota quota={quota} own={own} />
     </div>
   );
 }

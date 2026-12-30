@@ -26,7 +26,7 @@ export default function AiKeySection() {
   };
 
   const save = () => {
-    const next = { service, key: key.trim() || own.key, model };
+    const next = { service, key: key.trim() || own.key, model, daily: own?.service === service && own.model === model ? own.daily : undefined };
     try { saveOwnKey(next); } catch { setError('تعذّر الحفظ في هذا المتصفح'); return; }
     setOwn(next); setKey(''); setModels(null);
   };
@@ -41,6 +41,15 @@ export default function AiKeySection() {
           <div><b>{label(own.service)}</b><small dir="ltr">{own.model} · ••••{own.key.slice(-4)}</small></div>
           <button type="button" className="lb-btn" disabled={busy} onClick={() => { setService(own.service); check(null, own.service, own.key); }}>{busy ? 'لحظة…' : 'غيّر النموذج'}</button>
           <button type="button" className="lb-btn" onClick={remove}>احذف المفتاح</button>
+        </div>
+      )}
+      {own?.service === 'gemini' && !models && (
+        <div className="bk-row">
+          <div><b>حدّك اليومي</b><small>لا تخبرنا Google بما بقي. انسخ رقم RPD لنموذجك من <a href="https://aistudio.google.com/rate-limit" target="_blank" rel="noopener noreferrer">صفحة الحدود</a>، فنحسب الباقي.</small></div>
+          <input
+            className="key-daily" type="number" min="1" max="1000000" inputMode="numeric" dir="ltr" aria-label="حدّك اليومي" value={own.daily || ''}
+            onChange={(e) => { const next = { ...own, daily: Math.min(1000000, Math.max(0, Math.floor(Number(e.target.value)))) || undefined }; try { saveOwnKey(next); setOwn(next); } catch { setError('تعذّر الحفظ في هذا المتصفح'); } }}
+          />
         </div>
       )}
       {!own && !models && (

@@ -86,3 +86,4 @@
 .sp-own div { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 .sp-own span { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--rule); border-radius: 9px; padding: 3px 10px; }
 .sp-own button { background: none; border: 0; padding: 0 2px; cursor: pointer; color: inherit; font-size: 15px; }
+.key-daily { width: 110px; flex: none; font: inherit; color: inherit; background: none; border: 1px solid var(--rule); border-radius: 10px; padding: 7px 12px; }
