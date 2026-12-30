@@ -6,6 +6,7 @@ import { canReachCloud, createBackup, deleteBackup, fetchBackup, listBackups, op
 import { MIN_PASSPHRASE, cleanPassphrase } from '../api/crypto';
 import { listProjects } from '../api/projects';
 import { applyImport, cancelImport, listBooks } from '../api/library';
+import { WAKING } from '../api/client';
 import { getRelativeTime, toArabicDigits } from '../utils';
 
 const megabytes = (bytes) => (bytes < 100000 ? 'أقل من ٠٫١ ميغابايت' : `${toArabicDigits((bytes / 1e6).toFixed(1)).replace('.', '٫')} ميغابايت`);
@@ -177,7 +178,7 @@ export default function BackupSection({ userId }) {
   return (
     <>
       {error && <div className="lb-error" role="alert">{error}</div>}
-      {!data && !error && <p className="lb-quiet">جارٍ التحميل…</p>}
+      {!data && !error && <p className="lb-quiet">{WAKING}</p>}
       {data && (
         <>
           {data.items.map(b => (

@@ -37,9 +37,22 @@ const ask = async (path, body) => {
 export const listModels = async (service, key) => (await cloud('models', { service, key })).models;
 export const getQuota = async () => { const r = await cloud('status', {}); return { ready: r.ready, left: r.left_today, limit: r.limit }; };
 
-export const rephrase = (text, kind) => ask('rephrase', { text, kind });
-export const continueText = (text, kind) => ask('continue', { text, kind });
-export const inspire = (text, kind) => ask('inspire', { text, kind });
+/* `refs`: passages from the writer's books and projects. Sent only in the mode that says so. */
+const forModel = (refs) => refs.map(r => ({ text: r.text.slice(0, 1500), source: r.label.slice(0, 200), own: r.own }));
+export const rephrase = (text, kind, refs = []) => ask('rephrase', { text, kind, refs: forModel(refs) });
+export const continueText = (text, kind, refs = []) => ask('continue', { text, kind, refs: forModel(refs) });
+export const inspire = (text, kind, refs = []) => ask('inspire', { text, kind, refs: forModel(refs) });
+
+/* A run of eight words taken from a book as they are: the writer should know. */
+const plainWords = (t) => t.replace(/[\u064b-\u065f\u0670\u0640]/g, '').match(/[\p{L}\p{N}]+/gu) || [];
+export const copiedFrom = (text, refs) => {
+  const words = plainWords(text);
+  return refs.find(r => {
+    if (r.own) return false;
+    const book = ` ${plainWords(r.text).join(' ')} `;
+    return words.some((_, i) => i + 8 <= words.length && book.includes(` ${words.slice(i, i + 8).join(' ')} `));
+  });
+};
 export const webSnippets = (text, kind) => ask('snippets', { text, kind });
 
 /* A summary worked out on this computer; the text itself stays here. */
@@ -73,7 +86,7 @@ export const listKept = async (nodeId) => (await helperFetch(`/nodes/${nodeId}/s
     const base = { id: `s${i.suggestion_id}`, savedId: i.suggestion_id, used: i.outcome === 'accepted', text: i.body, title: i.source_title, url: i.source_url };
     if (b.kind === 'web_snippet') return { ...base, site: i.source_author, source: `${i.source_author} · ${i.source_title}` };
     if (b.kind === 'recommendation') return { ...base, why: i.body, author: i.source_author, catalogue: /openlibrary/.test(i.source_url) ? 'Open Library' : 'Google Books' };
-    return base;
+    return base.title ? { ...base, source: base.title } : base;   // the references it was written with
   })
 }));
 

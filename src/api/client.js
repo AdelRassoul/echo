@@ -18,6 +18,10 @@ const API_PROD = 'https://echo-backend-p65q.onrender.com';
 const envBase = typeof import.meta !== 'undefined' ? import.meta.env?.VITE_API_URL : undefined;
 const API_BASE = envBase || API_PROD;
 
+/* The free server sleeps when unused. Opening the site wakes it, so it is usually ready by the time it is needed. */
+export const wakeServer = () => { fetch(`${API_BASE}/health`).catch(() => {}); };
+export const WAKING = 'جارٍ التحميل… قد يستغرق الخادم دقيقة ليستيقظ.';
+
 /** Generous: Render free tier can take ~50s to wake. */
 const DEFAULT_TIMEOUT_MS = 70_000;
 

@@ -8,6 +8,7 @@ import ConfirmDialog from './ConfirmDialog';
 import Dialog from './Dialog';
 import AiKeySection from './AiKeySection';
 import BackupSection from './BackupSection';
+import { WAKING } from '../api/client';
 
 const Seg = ({ label, value, options, onPick }) => (
   <div style={{ marginBottom: 18 }}>
@@ -31,24 +32,21 @@ const Seg = ({ label, value, options, onPick }) => (
 export default function SettingsDialog({ onClose }) {
   const { user } = useApp();
 
-  const [prefs, setPrefs] = useState(DEFAULT_FONT_PREFS);
-  const [devices, setDevices] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const [prefs, setPrefs] = useState(() => ({ ...DEFAULT_FONT_PREFS, ...getSettings(user.id) }));
+  const [devices, setDevices] = useState(null);
+  const [devicesError, setDevicesError] = useState('');
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
   const [confirmReq, setConfirmReq] = useState(null);
   const [renaming, setRenaming] = useState(null);
   const [renameVal, setRenameVal] = useState('');
 
-  useEffect(() => {
-    (async () => {
-      try {
-        setPrefs({ ...DEFAULT_FONT_PREFS, ...getSettings(user.id) });
-        setDevices(await listDevices());
-      } catch { setError('تعذّر تحميل الإعدادات'); }
-      finally { setLoading(false); }
-    })();
-  }, [user.id]);
+  /* Only this list needs the server, which may take a minute to wake. Nothing else waits for it. */
+  const loadDevices = () => {
+    setDevicesError('');
+    listDevices().then(setDevices).catch(err => setDevicesError(err?.message || 'تعذّر تحميل الأجهزة'));
+  };
+  useEffect(loadDevices, [user.id]);
 
   const changeFont = async (patch) => {
     setPrefs(p => ({ ...p, ...patch }));
@@ -87,10 +85,6 @@ export default function SettingsDialog({ onClose }) {
           {error && <div className="warning" role="alert">{error}</div>}
           {message && <div className="page-banner" style={{ marginTop: 0, marginBottom: 20 }} role="status">{message}</div>}
 
-          {loading ? (
-            <div style={{ padding: 40, textAlign: 'center' }}><span className="loading-spinner" /></div>
-          ) : (
-            <>
               <h3 style={{ fontSize: 17, fontWeight: 700, marginBottom: 16 }}>خط الكتابة</h3>
 
               <div className="font-preview" aria-live="polite">
@@ -123,7 +117,10 @@ export default function SettingsDialog({ onClose }) {
               <AiKeySection />
 
               <h3 style={{ fontSize: 17, fontWeight: 700, margin: '32px 0 14px' }}>أجهزتي</h3>
-              {devices.length === 0 ? (
+              {devicesError ? (
+                <div className="bk-row"><small role="alert">{devicesError}</small><button type="button" className="lb-btn" onClick={loadDevices}>حاول مجددًا</button></div>
+              ) : !devices ? <p className="lb-quiet" role="status">{WAKING}</p>
+              : devices.length === 0 ? (
                 <p style={{ fontSize: 14, color: 'var(--ink-faint)' }}>لا توجد أجهزة</p>
               ) : devices.map(d => (
                 <div key={d.id} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '12px 2px', borderBottom: '1px solid var(--rule)' }}>
@@ -152,8 +149,6 @@ export default function SettingsDialog({ onClose }) {
 
               <h3 style={{ fontSize: 17, fontWeight: 700, margin: '32px 0 10px' }}>نسخ احتياطي مشفّر</h3>
               <BackupSection userId={user.id} />
-            </>
-          )}
       </Dialog>
 
       <ConfirmDialog

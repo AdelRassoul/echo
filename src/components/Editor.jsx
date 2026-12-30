@@ -51,6 +51,7 @@ export default function Editor({ projectId, node, content, onChange, onSelection
   useEffect(() => { setEchoes({}); }, [node?.id]);
 
   const isText = node && (node.type === 'txt' || node.type === 'md');
+  const isMd = node?.type === 'md';   // in a plain text file a mark is only a character
 
   /* Opened from a search result: show that paragraph. */
   const hit = useRef(null);
@@ -79,7 +80,7 @@ export default function Editor({ projectId, node, content, onChange, onSelection
     classifyTimer.current = setTimeout(async () => {
       const paragraphs = splitParagraphs(content);
       try {
-        await classifyParagraphs(node.id, paragraphs.map(plainLine), () => alive, onLabels);
+        await classifyParagraphs(node.id, isMd ? paragraphs.map(plainLine) : paragraphs, () => alive, onLabels);
       } catch (err) { if (alive) onLabels({ state: err?.code === 'classifier_missing' ? 'missing' : 'idle', rows: {} }); }
       try { await findEchoes(node.id, paragraphs, () => alive, setEchoes); }
       catch { /* the search model is not installed yet */ }
@@ -96,7 +97,7 @@ export default function Editor({ projectId, node, content, onChange, onSelection
 
   const useTool = (tool) => { tool.run(textareaRef.current); reportSelection(); };
   const onKeyDown = (e) => {
-    const tool = (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && { b: TOOLS[1], i: TOOLS[2] }[e.key.toLowerCase()];
+    const tool = isMd && (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && { b: TOOLS[1], i: TOOLS[2] }[e.key.toLowerCase()];
     if (tool) { e.preventDefault(); useTool(tool); return; }
     suggestions.onKeyDown(e);
   };
@@ -149,17 +150,17 @@ export default function Editor({ projectId, node, content, onChange, onSelection
         )}
         <div className="seg vm" role="group" aria-label="طريقة العرض">
           <button type="button" className={view === 'write' ? 'on' : ''} onClick={() => setView('write')}>كتابة</button>
-          <button type="button" className={view === 'formatted' ? 'on' : ''} onClick={() => setView('formatted')}>عرض منسّق</button>
+          <button type="button" className={view === 'formatted' ? 'on' : ''} onClick={() => setView('formatted')}>{isMd ? 'عرض منسّق' : 'قراءة'}</button>
         </div>
       </div>
 
       <div className="page">
         {view === 'write' ? (<>
-          <div className="ed-tools" role="toolbar" aria-label="تنسيق">
+          {isMd && <div className="ed-tools" role="toolbar" aria-label="تنسيق">
             {TOOLS.map(t => (
               <button type="button" key={t.label} title={t.title} onMouseDown={(e) => e.preventDefault()} onClick={() => useTool(t)}>{t.label}</button>
             ))}
-          </div>
+          </div>}
           <div className="ed-wrap">
           <Marked text={content} mark={preview || added || place} kind={preview ? 'preview' : added ? 'added' : 'place'} />
           <textarea
@@ -195,7 +196,7 @@ export default function Editor({ projectId, node, content, onChange, onSelection
               return (
                 <div className={`p${i === hitIndex ? ' found' : ''}${poemGoesOn ? ' verse' : ''}`} key={i} ref={i === hitIndex ? hit : null}>
                   <div className={isPoem ? 't ed-poem' : 't'}>
-                    <Line line={para} />
+                    {isMd ? <Line line={para} /> : <p className="ed-para">{para}</p>}
                   </div>
                   {hasChips && (
                     <div className="chip-slot">

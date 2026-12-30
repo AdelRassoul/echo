@@ -46,15 +46,28 @@ export const getPassages = (id, offset, limit = 40) =>
   helperFetch(`/library/${id}/passages?offset=${offset}&limit=${limit}`, { timeoutMs: 15000 });
 
 /* The first search also loads the model into memory, which takes a while. */
-export const searchLibrary = async (user, text, { limit = 12, sources = ['books', 'writing'], excludeNodeId = null } = {}) => {
+export const searchLibrary = async (user, text, { limit = 12, sources = ['books', 'writing'], excludeNodeId = null, bookIds = null } = {}) => {
   const r = await helperFetch('/library/search', {
     method: 'POST', timeoutMs: 90000,
-    body: { user_id: localUserIdFor(user), text: text.slice(0, 5000), limit, sources, exclude_node_id: excludeNodeId }
+    body: { user_id: localUserIdFor(user), text: text.slice(0, 5000), limit, sources, exclude_node_id: excludeNodeId, book_ids: bookIds }
   });
   const list = r.results.map(x => (x.source === 'writing'
     ? { ...x, key: `w${x.node_id}-${x.index}`, own: true, label: [x.project_title, x.name].join(' · ') }
     : { ...x, key: `b${x.passage_id}`, own: false, label: [x.title, x.author, x.chapter].filter(Boolean).join(' · ') }));
   return { list, byMeaning: r.by_meaning !== false, preparing: r.writing_pending || 0 };
+};
+
+/* Books and the writer's own projects are one collection. `scope` narrows it:
+   'all', 'books', 'writing', 'b12' for one book, 'p3' for one project. */
+export const MAX_REFS = 5;
+export const findReferences = async (user, text, { scope = 'all', limit = 8, hide = () => false } = {}) => {
+  const id = Number(scope.slice(1));
+  const oneBook = /^b\d+$/.test(scope), oneProject = /^p\d+$/.test(scope);
+  const { list } = await searchLibrary(user, text, {
+    limit: 50, bookIds: oneBook ? [id] : null,
+    sources: oneBook || scope === 'books' ? ['books'] : oneProject || scope === 'writing' ? ['writing'] : ['books', 'writing']
+  });
+  return list.filter(r => (!oneProject || r.project_id === id) && !hide(r)).slice(0, limit);
 };
 
 export const getModel = () => helperFetch('/models/embedding');
