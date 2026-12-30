@@ -429,14 +429,25 @@
 .ws-page .as-kind{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 8px;padding:0 4px;font-size:14px}
 .ws-page .as-kind b{font-weight:600}
 .ws-page .as-kind small{flex-basis:100%;font-size:12px;line-height:1.7;color:var(--muted)}
-.ws-page .as-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-.ws-page .as-action{display:flex;flex-direction:column;gap:4px;text-align:start;padding:11px 12px;border:var(--bw) solid var(--fb);border-radius:14px;background:var(--panel)}
+.ws-page .as-actions{display:flex;flex-wrap:wrap;gap:6px}
+.ws-page .as-action{flex:1 1 29%;text-align:center;font-size:13.5px;padding:8px 13px;border:var(--bw) solid var(--fb);border-radius:11px;background:var(--panel);color:var(--text)}
 .ws-page .as-action:hover:not(:disabled),.ws-page .as-action.on{background:var(--soft);border-color:var(--muted)}
-.ws-page .as-action:disabled{cursor:default}
-.ws-page .as-action:disabled b{color:var(--muted)}
-.ws-page .as-action b{font-size:14px;font-weight:600}
-.ws-page .as-action span{font-size:12px;line-height:1.6}
-.ws-page .as-action small{margin-top:auto;font-size:11px;color:var(--muted)}
+.ws-page .as-action:disabled{cursor:default;color:var(--muted);background:none}
+.ws-page .as-says{margin:0 4px 10px;font-size:12.5px;line-height:1.8;color:var(--muted)}
+.ws-page .as-actions + .as-says{margin:8px 4px 0}
+.ws-page .seg.small{background:none;padding:2px}
+.ws-page .seg.small button{padding:5px 8px;font-size:12.5px}
+.ws-page .as-wish{border:var(--bw) solid var(--fb);border-radius:14px;background:var(--field);padding:10px 12px;margin-bottom:8px}
+.ws-page .as-wish:focus-within{border-color:var(--muted)}
+.ws-page .as-wish textarea{display:block;width:100%;resize:vertical;min-height:48px;background:none;border:0;outline:0;color:var(--text);font:400 14px/1.8 'Readex Pro',sans-serif}
+.ws-page .as-wish textarea::placeholder{color:var(--muted);opacity:1}
+.ws-page .as-wish div{display:flex;align-items:center;gap:8px;margin-top:6px}
+.ws-page .as-wish .as-action{flex:none;padding:6px 13px}
+.ws-page .as-wish .as-action:not(:disabled){background:var(--btn);color:var(--btnt);border-color:var(--btn)}
+.ws-page .as-whole{display:flex;align-items:center;gap:8px;margin-top:6px;font-size:13px;cursor:pointer}
+.ws-page .as-whole input{accent-color:var(--text)}
+.ws-page .as-wish .as-says{margin:4px 0 0}
+.ws-page .as-wish small{font-size:12px;color:var(--muted);margin-inline-start:auto}
 .ws-page .as-rhead{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;margin-bottom:8px}
 .ws-page .as-rhead b{flex:1;font-size:14px}
 .ws-page .as-rhead small{order:3;flex-basis:100%;font-size:12px;color:var(--muted)}
@@ -462,20 +473,18 @@
 .ws-page .as-forget:hover{color:var(--text)}
 .ws-page .as-group h3{margin:0 4px 8px;font-size:13px;font-weight:600;color:var(--muted)}
 .ws-page .as-group .seg{margin-bottom:8px}
-.ws-page .as-actions .as-action:nth-child(3){grid-column:1/-1}
 .ws-page .as-refs{padding:12px 14px;margin-bottom:8px;border:var(--bw) solid var(--fb);border-radius:14px;background:var(--field);font-size:13px;line-height:1.8}
-.ws-page .as-refs>p,.ws-page .as-refs details>p{margin:0;color:var(--muted)}
+.ws-page .as-refs>p,.ws-page .as-find>p{margin:0;color:var(--muted)}
 .ws-page .as-refhead{display:flex;align-items:center;justify-content:space-between}
 .ws-page .as-refhead b{font-weight:600}
 .ws-page .as-refs ul{list-style:none;margin:6px 0 0;padding:0}
-.ws-page .as-refs details ul{max-height:320px;overflow:auto}
+.ws-page .as-find ul{max-height:320px;overflow:auto}
 .ws-page .as-refs li{display:flex;gap:6px;padding:8px 0;border-top:1px solid var(--pb)}
 .ws-page .as-refs li>div,.ws-page .as-refs label>span{flex:1;min-width:0}
 .ws-page .as-refs label{display:flex;flex:1;gap:9px;min-width:0;cursor:pointer}
 .ws-page .as-refs label input{flex:none;margin-top:5px;accent-color:var(--text)}
 .ws-page .as-refs li small{font-size:12px;color:var(--muted)}
 .ws-page .as-refs li p{margin:2px 0 0;font:400 15px/1.7 'Amiri',serif;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
-.ws-page .as-refs summary{margin-top:8px;cursor:pointer}
 .ws-page .as-refs form{display:grid;grid-template-columns:1fr auto;gap:6px;margin-top:8px}
 .ws-page .as-refs select,.ws-page .as-refs form input{min-width:0;width:100%;font:inherit;color:var(--text);background:var(--panel);border:var(--bw) solid var(--fb);border-radius:9px;padding:6px 10px}
 .ws-page .as-refs select{grid-column:1/-1}

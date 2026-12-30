@@ -4,7 +4,7 @@ import { MAX_REFS, findReferences } from '../api/library';
 import References from './References';
 import { downloadClassifier, getClassifier, getProjectAnalysis } from '../api/writing';
 import {
-  MAX_TEXT, SERVICES, canAskAi, continueText, copiedFrom, forgetKept, getQuota, inspire, keepResults, listKept, markUsed, ownUsedToday, readOwnKey, rephrase, suggestBooks, webSnippets
+  MAX_TEXT, MOST_AROUND, SERVICES, canAskAi, costOf, copiedFrom, forgetKept, getQuota, keepResults, listKept, markUsed, ownUsedToday, readOwnKey, suggestBooks, webSnippets, write
 } from '../api/ai';
 import { getSettings, updateSettings } from '../api/local';
 import { follow, isCursor } from '../insert';
@@ -12,15 +12,25 @@ import { getRelativeTime, splitParagraphs, toArabicDigits } from '../utils';
 
 /* `on`: what the action works with. "passage" is the selection, or the line the cursor is in.
    `sends`: what leaves the device, said before the click. */
-const NEAREST = 3;   // references taken when the writer chose none
+const NEAREST = 3;   // similar passages taken when Echo chooses
 const ACTIONS = [
-  { id: 'rephrase', label: 'صياغة بديلة', about: 'ثلاث صيغ للنص المحدد', writes: true, on: 'selection', sends: 'النص المحدد' },
-  { id: 'continue', label: 'أكمل', about: 'تتمة من حيث المؤشر', writes: true, on: 'place', sends: 'ما قبل المؤشر' },
-  { id: 'library', label: 'من مكتبتي', about: 'مقاطع قريبة من كتبك ومشاريعك', on: 'passage', sends: null },
-  { id: 'inspire', label: 'إلهام', about: 'أسئلة وأفكار تخص الفقرة', writes: true, on: 'passage', sends: 'الفقرة' },
-  { id: 'web', label: 'من الويب', about: 'مقاطع من ويكي مصدر وويكيبيديا', on: 'passage', sends: 'الفقرة' },
-  { id: 'books', label: 'كتب للإلهام', about: 'كتب مؤكدة في الفهارس', on: 'project', sends: 'ملخص مشروعك، لا نصه' }
+  { id: 'continue', label: 'أكمل', about: 'تتمة من حيث المؤشر', writes: true, on: 'place' },
+  { id: 'rephrase', label: 'صياغة بديلة', about: 'ثلاث صيغ للنص المحدد', writes: true, on: 'selection' },
+  { id: 'longer', label: 'أطِل', about: 'النص المحدد بتفصيل أكثر', writes: true, on: 'selection' },
+  { id: 'inspire', label: 'إلهام', about: 'أسئلة وأفكار تخص الفقرة', writes: true, on: 'passage' },
+  { id: 'summary', label: 'لخّص', about: 'يُرسل النص المحدد وحده دائمًا', writes: true, on: 'selection', alone: true },
+  { id: 'custom', label: 'نفّذ طلبي', about: '', writes: true, on: 'passage', wish: true },
+  { id: 'library', label: 'من مكتبتي', about: 'مقاطع قريبة من كتبك ومشاريعك. يبقى على جهازك.', on: 'passage' },
+  { id: 'web', label: 'من الويب', about: 'مقاطع من ويكي مصدر وويكيبيديا. تُرسل الفقرة.', on: 'passage', sends: true },
+  { id: 'books', label: 'كتب للإلهام', about: 'كتب مؤكدة في الفهارس. يُرسل ملخص مشروعك، لا نصه.', on: 'project', sends: true }
 ];
+/* How much goes with a writing request. */
+const LEVELS = [
+  { id: 'generic', label: 'عام', says: (t) => `يُرسل: ${t} وطلبك، لا غير.` },
+  { id: 'normal', label: 'عادي', says: (t) => `يُرسل: ${t} وما حوله، ليوافق سياقه.` },
+  { id: 'echo', label: 'صدى', says: (t) => `يُرسل: ${t} وما حوله، ومعه مقاطع شبيهة من كتبك ومشاريعك.` }
+];
+const BEFORE = 2500, AFTER = 1200;   // letters of what is around
 const CERTAINTY = { confident: 'واثق', likely: 'محتمل', uncertain: 'غير مؤكد' };
 const short = (text, n = 60) => (text.length > n ? `${text.slice(0, n).replace(/\s+\S*$/, '')}…` : text);
 const ending = (text, n = 40) => (text.length > n ? `…${text.slice(-n).replace(/^\S*\s+/, '')}` : text);
@@ -117,15 +127,20 @@ export default function AssistantPanel({ projectId, nodeId, isText, content, pla
   const [kept, setKept] = useState([]);
   const [copied, setCopied] = useState('');
   const [skip, setSkip] = useState(() => getSettings(user.id).skippedBooks || []);
-  const [withRefs, setWithRefs] = useState(() => !!getSettings(user.id).aiReferences);
+  const [level, setLevel] = useState(() => getSettings(user.id).aiContext || (getSettings(user.id).aiReferences ? 'echo' : 'normal'));
+  const [auto, setAuto] = useState(() => getSettings(user.id).aiPick !== 'mine');
+  const [wish, setWish] = useState('');       // the writer's own request; goes with any writing action
+  const [whole, setWhole] = useState(false);  // the file goes with the request; chosen again for each file
+  const [note, setNote] = useState('');
   const [refs, setRefs] = useState([]);       // chosen by the writer; stay while moving between files
   const seq = useRef(0);
 
-  const chooseMode = (on) => { setWithRefs(on); updateSettings(user.id, { aiReferences: on }); };
+  const chooseLevel = (id) => { setLevel(id); updateSettings(user.id, { aiContext: id }); };
+  const choosePick = (byEcho) => { setAuto(byEcho); updateSettings(user.id, { aiPick: byEcho ? 'auto' : 'mine' }); };
   const toggleRef = (r) => setRefs(list => (list.some(x => x.key === r.key) ? list.filter(x => x.key !== r.key)
     : list.length < MAX_REFS ? [...list, { key: r.key, text: r.text, label: r.label, own: r.own }] : list));
 
-  useEffect(() => { seq.current++; setShown(null); setAim(null); setBusy(null); setError(''); }, [nodeId]);
+  useEffect(() => { seq.current++; setShown(null); setAim(null); setBusy(null); setError(''); setNote(''); setWhole(false); }, [nodeId]);
 
   useEffect(() => {
     setOwn(readOwnKey());
@@ -159,18 +174,44 @@ export default function AssistantPanel({ projectId, nodeId, isText, content, pla
   const why = (action) => {
     if (action.on === 'project') return '';
     if (!isText) return 'افتح ملفًا نصيًا';
-    if (action.on === 'selection') return now?.selected ? '' : 'حدّد نصًا أولًا';
+    if (action.on === 'selection' && !now?.selected) return 'حدّد نصًا أولًا';
     if (!now) return 'ضع المؤشر في النص';
-    return (action.on === 'place' ? now.before : now.passage) ? '' : 'اكتب شيئًا أولًا';
+    if (action.wish && !wish.trim()) return 'اكتب طلبك أولًا';
+    if (!action.wish && !(action.on === 'place' ? now.before : now.passage)) return 'اكتب شيئًا أولًا';
+    return action.writes && !action.alone && level === 'echo' && !auto && !refs.length ? 'علّم مقطعًا أولًا' : '';
   };
 
   /* The same file counts too, except the words being worked on. */
   const isHere = (text) => (r) => r.own && String(r.node_id) === String(nodeId) && (r.index === now?.line || text.includes(r.text.trim()) || (text.length > 40 && r.text.includes(text)));
-  const about = (action) => (action.id === 'continue' ? now.before.slice(-600) : now.passage);
-  const refsFor = async (action) => {
-    if (!withRefs) return [];
-    if (refs.length) return refs;
-    return findReferences(user.id, about(action), { limit: NEAREST, hide: isHere(action.id === 'continue' ? now.before.slice(-2500) : now.passage) });
+  /* The text to work on and, unless the level is "generic", what stands around it. */
+  const parts = (action) => {
+    let { start, end } = place;
+    const insert = !!action.wish && isCursor(place);   // new text, at the cursor
+    if (isCursor(place)) {
+      start = content.lastIndexOf('\n', end - 1) + 1;
+      if (action.id !== 'continue' && !insert) { const stop = content.indexOf('\n', end); end = stop < 0 ? content.length : stop; }
+      /* A line just begun, or an empty one, says too little alone. */
+      if (content.slice(start, end).trim().length < (action.id === 'continue' || insert ? 40 : 1)) start = Math.max(0, Math.min(start, content.slice(0, end).trimEnd().length - 600));
+      const cut = content.slice(start, end);
+      if (start > 0 && !/\s/.test(content[start - 1])) start += cut.search(/\s/) + 1;
+    }
+    const text = content.slice(start, end).trim();
+    if (action.wish && whole) {
+      /* When it is longer than one request takes, the part nearest to the place goes. */
+      const all = { before: content.slice(0, start).trim(), after: content.slice(end).trim() };
+      const half = MOST_AROUND / 2;
+      const b = Math.min(all.before.length, Math.max(half, MOST_AROUND - all.after.length));
+      return { text, insert, before: all.before.slice(all.before.length - b), after: all.after.slice(0, MOST_AROUND - b) };
+    }
+    if (action.alone || level === 'generic') return { text, insert };
+    return { insert, text, before: content.slice(Math.max(0, start - BEFORE), start).trim(), after: content.slice(end, end + AFTER).trim() };
+  };
+  /* Similar passages, never ones that are already in what is sent. */
+  const refsFor = async (action, sent) => {
+    if (action.alone || level !== 'echo') return [];
+    if (!auto) return refs;
+    const all = [sent.before, sent.text, sent.after].join('\n');
+    return findReferences(user.id, (action.wish ? `${sent.text.slice(-600)} ${wish}` : sent.text.slice(-1200)), { limit: NEAREST, hide: r => isHere(sent.text)(r) || (r.own && String(r.node_id) === String(nodeId) && all.includes(r.text.trim())) });
   };
   const written = (texts, used) => texts.map(text => {
     const from = copiedFrom(text, used);
@@ -182,9 +223,6 @@ export default function AssistantPanel({ projectId, nodeId, isText, content, pla
       const list = await findReferences(user.id, now.passage, { limit: 6, hide: isHere(now.passage) });
       return { items: list.map(r => ({ ...r, id: r.key, source: `${r.own ? 'من كتابتك · ' : ''}${r.label}` })), empty: 'لم نجد مقاطع قريبة في كتبك ومشاريعك.' };
     },
-    rephrase: async (used) => { const r = await rephrase(now.selected, kind, used); return { ...r, items: written(r.options, used) }; },
-    continue: async (used) => { const r = await continueText(now.before.slice(-2500), kind, used); return { ...r, items: written(r.options, used) }; },
-    inspire: async (used) => { const r = await inspire(now.passage, kind, used); return { ...r, items: written(r.ideas, used) }; },
     web: async () => {
       const r = await webSnippets(now.passage, kind);
       return { ...r, items: r.snippets.map(s => ({ ...s, id: s.url, source: `${s.site} · ${s.title}` })), empty: `لم نجد مقاطع مناسبة. بحثنا عن: ${r.queries.join('، ')}` };
@@ -199,26 +237,33 @@ export default function AssistantPanel({ projectId, nodeId, isText, content, pla
   };
 
   const run = async (action) => {
-    setError(''); setCopied('');
-    if (action.sends && action.on !== 'project' && action.on !== 'place' && now.passage.length > MAX_TEXT) { setError(`النص أطول من ${toArabicDigits(MAX_TEXT)} حرف. حدّد جزءًا أقصر.`); return; }
-    if (action.sends && !canAskAi()) { setError('هذه الميزة تحتاج إلى تسجيل الدخول عبر الإنترنت.'); return; }
+    setError(''); setCopied(''); setNote('');
+    const asks = action.writes || action.sends;
+    const sent = action.writes ? parts(action) : null;
+    if ((sent ? sent.text : action.sends && action.on !== 'project' ? now.passage : '').length > MAX_TEXT) { setError(`النص أطول من ${toArabicDigits(MAX_TEXT)} حرف. حدّد جزءًا أقصر.`); return; }
+    if (sent && !own && quota?.ready && costOf(sent) > quota.left && quota.left > 0) { setError(`يحتاج هذا الطلب إلى ${toArabicDigits(costOf(sent))} من طلباتك، وبقي ${toArabicDigits(quota.left)}. أزل «أرسل الملف كله».`); return; }
+    if (asks && !canAskAi()) { setError('هذه الميزة تحتاج إلى تسجيل الدخول عبر الإنترنت.'); return; }
     const me = ++seq.current;
     setBusy(action.id);
     try {
       const target = place;
-      const used = action.writes ? await refsFor(action) : [];
+      const used = sent ? await refsFor(action, sent) : [];
       if (me !== seq.current) return;
-      if (action.writes && withRefs && !used.length) throw new Error('لم نجد في مكتبتك مرجعًا قريبًا. اختر مرجعًا بنفسك، أو اعمل بلا مراجع.');
-      const r = await fetchers[action.id](used);
+      if (sent && !action.alone && level === 'echo' && !used.length) setNote('لم نجد مقاطع شبيهة في كتبك ومشاريعك، فأُرسل النص وما حوله فقط.');
+      let r;
+      if (sent) {
+        r = await write(action.id, { ...sent, ask: wish.trim(), refs: used }, kind);
+        r = { ...r, items: written(r.texts, used) };
+      } else r = await fetchers[action.id]();
       if (me !== seq.current) return;
       if (r.left_today !== undefined) setQuota(q => (q ? { ...q, left: r.left_today } : q));
       if (own) setOwn({ ...own });
       setAim(target);
-      setShown({ action, items: r.items, empty: r.empty });
+      setShown({ action, items: r.items, empty: r.empty, atCursor: isCursor(target) });
       setAnswers(n => n + 1);
-      if (action.sends && isText && r.items.length) {
+      if (asks && isText && r.items.length) {
         try {
-          const items = await keepResults(nodeId, action.id, action.on === 'project' ? '' : action.on === 'place' ? ending(now.before, 80) : now.passage, r.items);
+          const items = await keepResults(nodeId, action.id, action.on === 'project' ? '' : action.wish ? `${wish.trim()} — ${now.passage}` : action.on === 'place' ? ending(now.before, 80) : now.passage, r.items);
           if (me === seq.current) setShown(s => (s ? { ...s, items } : s));
           const list = await listKept(nodeId);
           if (me === seq.current) setKept(list);
@@ -239,7 +284,7 @@ export default function AssistantPanel({ projectId, nodeId, isText, content, pla
      since, so it can be put at the cursor but does not replace anything. */
   const reopen = (batch) => {
     seq.current++;
-    setError(''); setBusy(null); setAim(null);
+    setError(''); setNote(''); setBusy(null); setAim(null);
     setShown({ action: ACTIONS.find(a => a.id === batch.action), items: batch.items, from: batch });
     setAnswers(n => n + 1);
   };
@@ -279,12 +324,14 @@ export default function AssistantPanel({ projectId, nodeId, isText, content, pla
         return (
           <>
             {insertHere(item.own ? item.text : quoted(item), item)}
-            <button type="button" className="as-btn" aria-pressed={chosen} disabled={!chosen && refs.length >= MAX_REFS} onClick={() => { toggleRef(item); if (!chosen) chooseMode(true); }}>{chosen ? 'أزله من المراجع' : 'استعمله مرجعًا'}</button>
+            <button type="button" className="as-btn" aria-pressed={chosen} disabled={!chosen && refs.length >= MAX_REFS} onClick={() => { toggleRef(item); if (!chosen) { chooseLevel('echo'); choosePick(false); } }}>{chosen ? 'أزله من الصدى' : 'أرسله مع طلبي'}</button>
           </>
         );
       }
       case 'web': return <>{insertHere(quoted(item), item)}<a className="as-btn" href={item.url} target="_blank" rel="noopener noreferrer">افتح الصفحة</a></>;
-      case 'rephrase': return <>{!shown.from && put({ label: 'استبدل المحدد', how: 'replace', where: aim, text: item.text, item })}{insertHere(item.text, item)}</>;
+      case 'rephrase': case 'longer': case 'custom':
+        return <>{!shown.from && !shown.atCursor && put({ label: 'استبدل المحدد', how: 'replace', where: aim, text: item.text, item })}{insertHere(item.text, item)}</>;
+      case 'summary': return <>{insertHere(item.text, item)}<button type="button" className="as-btn" onClick={() => copy(item.text)}>{copied === item.text ? 'نُسخ' : 'انسخ'}</button></>;
       case 'continue': return shown.from ? insertHere(item.text, item) : put({ label: 'أكمل بهذا', how: 'continue', where: aim, text: item.text, item });
       case 'inspire': return <button type="button" className="as-btn" onClick={() => copy(item.text)}>{copied === item.text ? 'نُسخت' : 'انسخ'}</button>;
       default: return (
@@ -296,17 +343,21 @@ export default function AssistantPanel({ projectId, nodeId, isText, content, pla
     }
   };
 
-  const card = (a) => {
+  const verb = (id) => {
+    const a = ACTIONS.find(x => x.id === id);
     const reason = why(a);
-    const extra = a.writes && withRefs ? (refs.length ? ` + مراجعك (${toArabicDigits(refs.length)})` : ` + أقرب ${toArabicDigits(NEAREST)} مقاطع من مكتبتك`) : '';
     return (
-      <button type="button" key={a.id} className={`as-action${shown?.action.id === a.id ? ' on' : ''}`} disabled={!!reason || !!busy} onClick={() => run(a)}>
-        <b>{a.label}</b>
-        <span>{busy === a.id ? 'جارٍ العمل…' : reason || a.about}</span>
-        <small>{a.sends ? `يُرسل: ${a.sends}${extra}` : 'على جهازك فقط'}</small>
+      <button type="button" key={id} className={`as-action${shown?.action.id === id ? ' on' : ''}`} disabled={!!reason || !!busy} title={reason || a.about} onClick={() => run(a)}>
+        {busy === id ? 'جارٍ العمل…' : a.label}
       </button>
     );
   };
+  const what = now?.selected ? 'النص المحدد' : 'الفقرة';
+  const needs = isText && now && !now.selected ? 'حدّد نصًا لتعيد صياغته أو تطيله أو تلخصه.' : '';
+  const custom = ACTIONS.find(x => x.id === 'custom');
+  const price = whole && place && isText ? costOf(parts(custom)) : 1;
+  const wordCount = (content.match(/[\p{L}\p{N}]+/gu) || []).length;
+  const send = (e) => { e.preventDefault(); if (!why(custom) && !busy) run(custom); };
 
   return (
     <div className="as-panel">
@@ -318,30 +369,49 @@ export default function AssistantPanel({ projectId, nodeId, isText, content, pla
       {isText && <KindCard labels={labels} index={now?.index} passage={now?.passage} onReady={onClassifierReady} />}
 
       <section className="as-group" aria-label="يكتب معك">
-        <h3>يكتب معك</h3>
-        <div className="seg" role="group" aria-label="المراجع">
-          <button type="button" className={withRefs ? '' : 'on'} aria-pressed={!withRefs} onClick={() => chooseMode(false)}>بلا مراجع</button>
-          <button type="button" className={withRefs ? 'on' : ''} aria-pressed={withRefs} onClick={() => chooseMode(true)}>مع مراجع</button>
+        <h3>كم يرى المساعد؟</h3>
+        <div className="seg" role="group" aria-label="كم يرى المساعد">
+          {LEVELS.map(l => <button type="button" key={l.id} className={level === l.id ? 'on' : ''} aria-pressed={level === l.id} onClick={() => chooseLevel(l.id)}>{l.label}</button>)}
         </div>
-        {withRefs && (
-          <References
-            userId={user.id} projectId={projectId} refs={refs} onToggle={toggleRef} onClear={() => setRefs([])} nearest={NEAREST}
-            text={now?.passage || ''} hide={isHere(now?.passage || '\n')}
-          />
+        <p className="as-says">{LEVELS.find(l => l.id === level).says(what)}</p>
+        {level === 'echo' && (
+          <>
+            <div className="seg small" role="group" aria-label="من يختار المقاطع">
+              <button type="button" className={auto ? 'on' : ''} aria-pressed={auto} onClick={() => choosePick(true)}>أقرب {toArabicDigits(NEAREST)} تلقائيًا</button>
+              <button type="button" className={auto ? '' : 'on'} aria-pressed={!auto} onClick={() => choosePick(false)}>أختار بنفسي{refs.length ? ` (${toArabicDigits(refs.length)})` : ''}</button>
+            </div>
+            {!auto && <References userId={user.id} projectId={projectId} refs={refs} onToggle={toggleRef} onClear={() => setRefs([])} text={now?.passage || ''} hide={isHere(now?.passage || '\n')} />}
+          </>
         )}
-        <div className="as-actions">{ACTIONS.filter(a => a.writes).map(card)}</div>
+        <form className="as-wish" onSubmit={send}>
+          <textarea
+            value={wish} rows={2} maxLength={500} aria-label="طلبك" placeholder={now?.selected ? 'اطلب تغيير المحدد: اجعلها أحزن، غيّر الزمن…' : 'اكتب لي عن… أو أكمل بـ… ويوضع عند المؤشر'}
+            onChange={(e) => setWish(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) send(e); }}
+          />
+          <label className="as-whole"><input type="checkbox" checked={whole} disabled={!isText || !content.trim()} onChange={(e) => setWhole(e.target.checked)} /><span>أرسل الملف كله مع هذا الطلب</span></label>
+          {whole && (
+            <p className="as-says" role="status">
+              {toArabicDigits(wordCount)} كلمة. {own ? 'يستهلك من حد مفتاحك أسرع بكثير.' : price > 1 ? `يُحسب ${toArabicDigits(price)} من طلباتك اليوم بدل واحد.` : 'الملف قصير، فيُحسب طلبًا واحدًا.'}
+              {content.length > MOST_AROUND + MAX_TEXT && ' الملف أطول من طلب واحد، فيُرسل أقربه إلى مكانك.'}
+            </p>
+          )}
+          <div>{verb('custom')}{wish && <button type="button" className="as-btn" onClick={() => setWish('')}>امسح</button>}<small>{wish.trim() ? 'يُرسل أيضًا مع الأزرار التي تحته.' : 'اختياري'}</small></div>
+        </form>
+        <div className="as-actions">{['continue', 'rephrase', 'longer', 'inspire', 'summary'].map(verb)}</div>
+        {needs && <p className="as-says">{needs}</p>}
       </section>
       <section className="as-group" aria-label="يبحث لك">
         <h3>يبحث لك</h3>
-        <div className="as-actions">{ACTIONS.filter(a => !a.writes).map(card)}</div>
+        <div className="as-actions">{['library', 'web', 'books'].map(verb)}</div>
       </section>
 
+      {note && <p className="as-says" role="status">{note}</p>}
       {error && <div className="lb-error" role="alert">{error}</div>}
       {shown && (
         <section className="as-results" ref={results} aria-label={shown.action.label}>
           <div className="as-rhead">
             <b>{shown.action.label}{shown.from && ` · ${getRelativeTime(shown.from.at)}`}</b>
-            {['rephrase', 'continue', 'inspire'].includes(shown.action.id) && <small>كتبها نموذج لغوي. راجعها.</small>}
+            {shown.action.writes && <small>كتبها نموذج لغوي. راجعها.</small>}
             <button type="button" className="as-btn" onClick={() => { setShown(null); setAim(null); }}>إخفاء</button>
           </div>
           {shown.items.length === 0 && <p className="snap-empty">{shown.empty}</p>}

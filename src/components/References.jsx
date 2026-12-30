@@ -5,7 +5,7 @@ import { toArabicDigits } from '../utils';
 
 /* What the assistant may lean on: passages the writer picks from their books and projects.
    The search runs on this computer; only what is picked goes with the request. */
-export default function References({ userId, projectId, refs, onToggle, onClear, nearest, text, hide }) {
+export default function References({ userId, projectId, refs, onToggle, onClear, text, hide }) {
   const [books, setBooks] = useState([]);
   const [projects, setProjects] = useState([]);
   const [scope, setScope] = useState('all');
@@ -31,22 +31,21 @@ export default function References({ userId, projectId, refs, onToggle, onClear,
   return (
     <div className="as-refs">
       {refs.length === 0
-        ? <p>إن لم تختر، نأخذ أقرب {toArabicDigits(nearest)} مقاطع إلى نصك من كتبك ومشاريعك.</p>
+        ? <p>ابحث، ثم علّم المقاطع التي تريد إرسالها (حتى {toArabicDigits(MAX_REFS)}).</p>
         : (
           <>
-            <div className="as-refhead"><b>مراجعك ({toArabicDigits(refs.length)} من {toArabicDigits(MAX_REFS)})</b><button type="button" className="as-btn" onClick={onClear}>أفرغها</button></div>
+            <div className="as-refhead"><b>اخترت ({toArabicDigits(refs.length)} من {toArabicDigits(MAX_REFS)})</b><button type="button" className="as-btn" onClick={onClear}>أفرغها</button></div>
             <ul>
               {refs.map(r => (
                 <li key={r.key}>
                   <div><small>{r.own ? 'من كتابتك · ' : ''}{r.label}</small><p>{r.text}</p></div>
-                  <button type="button" className="as-forget" onClick={() => onToggle(r)} aria-label="إزالة المرجع" title="إزالة">×</button>
+                  <button type="button" className="as-forget" onClick={() => onToggle(r)} aria-label="إزالة المقطع" title="إزالة">×</button>
                 </li>
               ))}
             </ul>
           </>
         )}
-      <details>
-        <summary>اختر المراجع بنفسك</summary>
+      <div className="as-find">
         <form onSubmit={search}>
           <select value={scope} onChange={(e) => { setScope(e.target.value); setFound(null); }} aria-label="أين نبحث">
             <option value="all">كل كتبي ومشاريعي</option>
@@ -76,7 +75,7 @@ export default function References({ userId, projectId, refs, onToggle, onClear,
             })}
           </ul>
         )}
-      </details>
+      </div>
     </div>
   );
 }

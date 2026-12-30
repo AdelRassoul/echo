@@ -39,9 +39,16 @@ export const getQuota = async () => { const r = await cloud('status', {}); retur
 
 /* `refs`: passages from the writer's books and projects. Sent only in the mode that says so. */
 const forModel = (refs) => refs.map(r => ({ text: r.text.slice(0, 1500), source: r.label.slice(0, 200), own: r.own }));
-export const rephrase = (text, kind, refs = []) => ask('rephrase', { text, kind, refs: forModel(refs) });
-export const continueText = (text, kind, refs = []) => ask('continue', { text, kind, refs: forModel(refs) });
-export const inspire = (text, kind, refs = []) => ask('inspire', { text, kind, refs: forModel(refs) });
+/* The server counts a long request as several, one for each ten thousand letters around the text. */
+export const MOST_AROUND = 60000;
+export const costOf = ({ before = '', after = '' }) => Math.max(1, Math.ceil((before.length + after.length) / 10000));
+
+/* path: rephrase | continue | longer | summary | inspire | custom.
+   `given`: { text, before, after, ask, refs }. What is absent was not sent. */
+export const write = async (path, { text, before = '', after = '', ask: wish = '', insert = false, refs = [] }, kind) => {
+  const r = await ask(path, { text, before, after, ask: wish, insert, kind, refs: forModel(refs) });
+  return { ...r, texts: r.options || r.ideas };
+};
 
 /* A run of eight words taken from a book as they are: the writer should know. */
 const plainWords = (t) => t.replace(/[\u064b-\u065f\u0670\u0640]/g, '').match(/[\p{L}\p{N}]+/gu) || [];
@@ -66,12 +73,15 @@ export const suggestBooks = (analysis, skip) => ask('books', {
 /* ---- results kept with their file, on this device ---- */
 const KINDS = { rephrase: 'alternative_phrasing', continue: 'continue', inspire: 'inspire', web: 'web_snippet', books: 'recommendation' };
 const ACTION_OF = Object.fromEntries(Object.entries(KINDS).map(([a, k]) => [k, a]));
+/* Kinds the helper's table does not know are kept as rewordings, named in front of the text. */
+const REWORDED = ['longer', 'summary', 'custom'];
+const nameOf = (b) => { const m = /^#(\w+)# ?/.exec(b.about || ''); return m && REWORDED.includes(m[1]) ? { action: m[1], about: b.about.slice(m[0].length) } : { action: ACTION_OF[b.kind], about: b.about }; };
 
 export const keepResults = async (nodeId, action, about, items) => {
   const r = await helperFetch(`/nodes/${nodeId}/suggestions`, {
     method: 'POST',
     body: {
-      kind: KINDS[action], about: about.slice(0, 300),
+      kind: KINDS[action] || KINDS.rephrase, about: (REWORDED.includes(action) ? `#${action}# ${about}` : about).slice(0, 300),
       items: items.map(i => ({
         body: action === 'books' ? (i.why || i.title) : i.text, source_title: i.title ?? null, source_author: (action === 'books' ? i.author : i.site) ?? null, source_url: i.url ?? null
       }))
@@ -81,7 +91,7 @@ export const keepResults = async (nodeId, action, about, items) => {
 };
 
 export const listKept = async (nodeId) => (await helperFetch(`/nodes/${nodeId}/suggestions`)).batches.map(b => ({
-  id: b.batch, action: ACTION_OF[b.kind], about: b.about, at: Date.parse(b.created_at),
+  id: b.batch, ...nameOf(b), at: Date.parse(b.created_at),
   items: b.items.map(i => {
     const base = { id: `s${i.suggestion_id}`, savedId: i.suggestion_id, used: i.outcome === 'accepted', text: i.body, title: i.source_title, url: i.source_url };
     if (b.kind === 'web_snippet') return { ...base, site: i.source_author, source: `${i.source_author} · ${i.source_title}` };
