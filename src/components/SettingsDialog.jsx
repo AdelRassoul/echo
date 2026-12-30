@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { useApp } from '../context/AppContext';
 import { keepOnlyThisDevice, listDevices, revokeDevice, renameDevice } from '../api/devices';
 import { getSettings } from '../api/local';
+import { forgetLearned, getLearned } from '../api/writing';
 import { toArabicDigits, getRelativeTime } from '../utils';
 import { DEFAULT_FONT_PREFS, saveFontPrefs } from '../fonts';
 import ConfirmDialog from './ConfirmDialog';
@@ -29,6 +30,19 @@ const Seg = ({ label, value, options, onPick }) => (
     </div>
   </div>
 );
+
+/* What the word list learned from picking, and a way to forget it. */
+function LearnedRow() {
+  const [picked, setPicked] = useState(null);
+  useEffect(() => { getLearned().then(setPicked).catch(() => {}); }, []);
+  if (picked === null) return null;
+  return (
+    <div className="bk-row">
+      <div><b>ما تعلّمه اقتراح الكلمات</b><small>{picked ? `${toArabicDigits(picked)} من الكلمات التي اخترتها. تبقى على هذا الجهاز.` : 'لا شيء بعد. يتعلّم من الكلمات التي تختارها، وعلى هذا الجهاز فقط.'}</small></div>
+      {picked > 0 && <button type="button" className="lb-btn" onClick={() => forgetLearned().then(() => setPicked(0)).catch(() => {})}>انسَها</button>}
+    </div>
+  );
+}
 
 export default function SettingsDialog({ onClose }) {
   const { user } = useApp();
@@ -125,6 +139,8 @@ export default function SettingsDialog({ onClose }) {
                 options={[{ value: 1.8, label: 'مضغوط' }, { value: 2, label: 'مريح' }, { value: 2.3, label: 'واسع' }]}
                 onPick={(v) => changeFont({ editorLine: v })}
               />
+
+              <LearnedRow />
 
               <h3 style={{ fontSize: 17, fontWeight: 700, margin: '32px 0 14px' }}>مفتاح الذكاء الاصطناعي</h3>
               <AiKeySection />

@@ -2,12 +2,17 @@
 import { helperFetch } from './helper';
 import { localUserIdFor } from './projects';
 
-export const suggestWords = async (projectId, prefix, before) => {
+export const suggestWords = async (projectId, prefix, before, after = '') => {
   const r = await helperFetch('/writing/suggest', {
-    method: 'POST', body: { user_id: localUserIdFor(), project_id: Number(projectId), prefix, before: before.join(' '), previous: before.at(-1) || '' }
+    method: 'POST', body: { user_id: localUserIdFor(), project_id: Number(projectId), prefix, before: before.join(' '), after, previous: before.at(-1) || '' }
   });
   return r.items || r.words.map(text => ({ text, source: 'project' }));   // a helper older than 1.1 sends words alone
 };
+
+/* What is picked comes first next time. Kept by the helper, on this computer. */
+export const rememberChoice = (before, text) => helperFetch('/writing/chosen', { method: 'POST', body: { user_id: localUserIdFor(), before, text } }).catch(() => {});
+export const getLearned = async () => (await helperFetch(`/writing/learned?user_id=${localUserIdFor()}`)).picked;
+export const forgetLearned = () => helperFetch(`/writing/learned?user_id=${localUserIdFor()}`, { method: 'DELETE' });
 
 /* Computes new paragraphs in small steps; `onUpdate` gets the full picture after each. */
 export const findEchoes = async (nodeId, paragraphs, isCurrent, onUpdate) => {

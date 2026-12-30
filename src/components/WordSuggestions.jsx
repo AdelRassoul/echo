@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { suggestWords } from '../api/writing';
+import { rememberChoice, suggestWords } from '../api/writing';
 
 const LETTER = /[\u0621-\u063a\u0641-\u065f\u0670-\u06d3]/;
 const TAIL = /([\u0621-\u063a\u0640-\u065f\u0670-\u06d3]*)$/;
@@ -22,7 +22,8 @@ function caretPosition(el, index) {
 }
 
 const fold = (w) => w.replace(/[\u064b-\u065f\u0670\u0640]/g, '').replace(/[أإآٱ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه');
-const FROM = { language: '', project: 'من مشروعك', library: 'من مكتبتك' };
+const FROM = { language: '', picked: 'اخترتها من قبل', project: 'من كتابتك', library: 'من مكتبتك' };
+const isSentence = (i) => i.source === 'history' || i.source === 'echo';
 const PAUSE = 450;   // a next word is offered only when the writer stops for a moment
 
 /* The word list at the caret. Arrows move, Tab takes, Escape closes. Enter takes only after
@@ -68,7 +69,7 @@ export default function useWordSuggestions(textarea, projectId, enabled) {
     const prefix = line.match(TAIL)[1];
     /* Only words of the same sentence say what comes next. */
     const sentence = line.slice(0, line.length - prefix.length).split(/[^\u0621-\u063a\u0640-\u065f\u0670-\u06d3 ]/).pop();
-    const before = sentence.trim().split(/ +/).filter(Boolean).slice(-2);
+    const before = sentence.trim().split(/ +/).filter(Boolean).slice(-4);
     if (prefix ? prefix.length < 2 : !typing || !before.length || !/ $/.test(sentence)) { setShown(null); return; }
     /* The list on screen narrows at once with each letter; a fuller one replaces it when it arrives. */
     setShown(old => {
@@ -83,20 +84,21 @@ export default function useWordSuggestions(textarea, projectId, enabled) {
     const mine = seq.current;
     timer.current = setTimeout(async () => {
       try {
-        const items = await suggestWords(projectId, prefix, before);
+        const items = await suggestWords(projectId, prefix, before, el.value.slice(caret, caret + 80).split('\n')[0].trim());
         if (mine !== seq.current) return;
         if (!items.length) { setShown(null); return; }
         moved.current = false;
         setAt(0);
-        setShown({ items, prefix, caret, line: parseFloat(getComputedStyle(el).lineHeight) || 40, ...caretPosition(el, caret) });
+        setShown({ items, prefix, caret, before: before.at(-1) || '', line: parseFloat(getComputedStyle(el).lineHeight) || 40, ...caretPosition(el, caret) });
       } catch { /* suggestions are a bonus: the helper gate reports a lost connection */ }
     }, prefix ? 60 : PAUSE);
   }, [enabled, projectId, textarea]);
 
-  const accept = (word) => {
+  const accept = (item) => {
+    const word = item.text;
     const el = textarea.current;
     if (!el || !shown || el.selectionStart !== shown.caret) { hide(); return; }
-    const { prefix, caret } = shown;
+    const { prefix, caret, before } = shown;
     hide();
     el.focus();
     el.setSelectionRange(caret - prefix.length, caret);
@@ -104,6 +106,7 @@ export default function useWordSuggestions(textarea, projectId, enabled) {
     /* execCommand keeps Ctrl+Z working, which setting the value would break. */
     document.execCommand('insertText', false, word + (next && /\s/.test(next) ? '' : ' '));
     taken.current = true;
+    if (!isSentence(item)) rememberChoice(before, word);
     hide();
   };
 
@@ -116,19 +119,20 @@ export default function useWordSuggestions(textarea, projectId, enabled) {
       setAt(i => (i + step + shown.items.length) % shown.items.length);
     } else if ((e.key === 'Tab' && !e.shiftKey) || (e.key === 'Enter' && !e.shiftKey && moved.current)) {
       e.preventDefault();
-      accept(shown.items[at].text);
+      accept(shown.items[at]);
     } else if (e.key === 'Escape') { e.preventDefault(); hide(); }
     else if (/^(Arrow|Home|End|Page|Enter|Tab)/.test(e.key)) hide();
   };
 
   const popup = shown && (
     <div className="ws-words" ref={list} role="listbox" aria-label="كلمات مقترحة">
-      {shown.items.map(({ text, source }, i) => (
-        <button type="button" key={text} role="option" aria-selected={i === at} tabIndex={-1} onMouseDown={(e) => { e.preventDefault(); accept(text); }}>
+      {shown.items.map((item, i) => { const { text, source } = item; return (
+        <button type="button" key={text} role="option" className={isSentence(item) ? `line${i && isSentence(shown.items[i - 1]) ? '' : ' first'}` : undefined} aria-selected={i === at} tabIndex={-1} onMouseDown={(e) => { e.preventDefault(); accept(item); }}>
           <span>{shown.prefix && text.startsWith(shown.prefix) ? <><i>{shown.prefix}</i>{text.slice(shown.prefix.length)}</> : text}</span>
           {FROM[source] && <small>{FROM[source]}</small>}
+          {isSentence(item) && <small>{source === 'history' ? 'كتبتها في' : 'من كتاب'} «{item.from}»</small>}
         </button>
-      ))}
+      ); })}
       <div className="ws-keys" aria-hidden="true"><span><kbd>↑</kbd> <kbd>↓</kbd> تنقّل</span><span><kbd>Tab</kbd> اختر</span><span><kbd>Esc</kbd> أغلق</span></div>
     </div>
   );
