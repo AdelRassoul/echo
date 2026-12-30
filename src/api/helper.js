@@ -178,12 +178,16 @@ export async function helperBlob(path, { timeoutMs = 60000, body } = {}) {
 let inflight = null;
 
 /* The oldest helper this site works with. */
-const MIN_HELPER = [1, 0, 0];
+const MIN_HELPER = [1, 1, 0];
 const isOlder = (version) => {
   const v = String(version || '0').split('.').map(Number);
   const i = MIN_HELPER.findIndex((n, k) => (v[k] || 0) !== n);
   return i >= 0 && (v[i] || 0) < MIN_HELPER[i];
 };
+
+/* The installed helper replaces itself; the page only asks and waits for it to come back. */
+export const updateHelper = () => helperFetch('/update', { method: 'POST' });
+export const getUpdate = () => helperFetch('/update');
 
 const SEEN_KEY = 'echo_helper_seen';
 export const helperSeenBefore = () => { try { return localStorage.getItem(SEEN_KEY) === '1'; } catch { return false; } };

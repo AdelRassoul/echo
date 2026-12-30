@@ -2,11 +2,11 @@
 import { helperFetch } from './helper';
 import { localUserIdFor } from './projects';
 
-export const suggestWords = async (projectId, prefix, previous) => {
+export const suggestWords = async (projectId, prefix, before) => {
   const r = await helperFetch('/writing/suggest', {
-    method: 'POST', body: { user_id: localUserIdFor(), project_id: Number(projectId), prefix, previous }
+    method: 'POST', body: { user_id: localUserIdFor(), project_id: Number(projectId), prefix, before: before.join(' '), previous: before.at(-1) || '' }
   });
-  return r.words;
+  return r.items || r.words.map(text => ({ text, source: 'project' }));   // a helper older than 1.1 sends words alone
 };
 
 /* Computes new paragraphs in small steps; `onUpdate` gets the full picture after each. */

@@ -1,5 +1,6 @@
-import { useEffect, useSyncExternalStore } from 'react';
-import { checkHelper, getHelperState, helperSeenBefore, subscribeHelper, PERMISSION_HINT } from '../api/helper';
+import { useEffect, useState, useSyncExternalStore } from 'react';
+import { checkHelper, getHelperState, getUpdate, updateHelper, helperSeenBefore, subscribeHelper, PERMISSION_HINT } from '../api/helper';
+import { toArabicDigits } from '../utils';
 import '../styles/helper.css';
 
 export const useHelper = () => useSyncExternalStore(subscribeHelper, getHelperState, getHelperState);
@@ -25,10 +26,25 @@ export function HelperConnectButton({ className = '' }) {
   );
 }
 
+/* One press: the helper downloads its new version, restarts, and the page reconnects. */
+function UpdateButton() {
+  const [now, setNow] = useState(null);
+  const busy = now?.state === 'downloading' || now?.state === 'installing';
+  useEffect(() => {
+    if (!busy) return undefined;
+    const timer = setInterval(() => getUpdate().then(setNow).catch(() => checkHelper({ quiet: true })), 1500);
+    return () => clearInterval(timer);
+  }, [busy]);
+  const start = () => updateHelper().then(setNow).catch(() => setNow({ state: 'failed' }));
+  if (now?.state === 'installing') return <b>يُثبَّت التحديث…</b>;
+  if (busy) return <b>يُنزَّل التحديث{now.total ? ` ${toArabicDigits(Math.floor((now.done / now.total) * 100))}٪` : '…'}</b>;
+  return <button type="button" onClick={start}>{now?.state === 'failed' ? 'لم يكتمل. حاول مجددًا' : 'حدّث الآن'}</button>;
+}
+
 /* Connects by itself, and keeps trying quietly while the helper is away: the screen
    comes back the moment it is installed or started. */
 export default function HelperGate({ children, writing = false }) {
-  const { status, outdated } = useHelper();
+  const { status, outdated, health } = useHelper();
 
   useEffect(() => {
     if (status === 'unknown') checkHelper();
@@ -52,7 +68,7 @@ export default function HelperGate({ children, writing = false }) {
         {!away && outdated && onWindows && (
           <div className="helper-old" role="status">
             <span>يوجد إصدار أحدث من المساعد، وبعض الميزات تحتاج إليه.</span>
-            <a href={DOWNLOAD}>نزّل التحديث</a>
+            {health?.can_update ? <UpdateButton /> : <a href={DOWNLOAD}>نزّل التحديث</a>}
           </div>
         )}
         {children}

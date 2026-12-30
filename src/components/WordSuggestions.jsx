@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { suggestWords } from '../api/writing';
 
 const LETTER = /[\u0621-\u063a\u0641-\u065f\u0670-\u06d3]/;
@@ -21,10 +21,17 @@ function caretPosition(el, index) {
   return at;
 }
 
-/* Up to three words under the caret. Tab takes the first, a click takes any,
-   Escape hides them. Typing is never blocked or changed. */
+const FROM = { language: '', project: 'من مشروعك', library: 'من مكتبتك' };
+const PAUSE = 450;   // a next word is offered only when the writer stops for a moment
+
+/* The word list at the caret. Arrows move, Tab takes, Escape closes. Enter takes only after
+   moving in the list, so it still starts a new line. Typing is never blocked or changed. */
 export default function useWordSuggestions(textarea, projectId, enabled) {
   const [shown, setShown] = useState(null);
+  const [at, setAt] = useState(0);
+  const moved = useRef(false);
+  const taken = useRef(false);
+  const list = useRef(null);
   const timer = useRef(null);
   const seq = useRef(0);
 
@@ -32,55 +39,88 @@ export default function useWordSuggestions(textarea, projectId, enabled) {
   useEffect(() => hide, [hide]);
   useEffect(() => { if (!enabled) hide(); }, [enabled, hide]);
 
+  /* Inside the page's width, and above the line when there is no room under it. */
+  useLayoutEffect(() => {
+    const box = list.current;
+    if (!shown || !box) return;
+    const left = Math.min(Math.max(0, shown.left - box.offsetWidth + 14), Math.max(0, box.parentNode.clientWidth - box.offsetWidth));
+    box.style.left = `${left}px`;
+    box.style.top = `${shown.top + 4}px`;
+    const view = box.closest('.doc')?.getBoundingClientRect();
+    const rect = box.getBoundingClientRect();
+    if (view && rect.bottom > view.bottom - 8 && rect.top - shown.line - rect.height - 8 > view.top) box.style.top = `${shown.top - shown.line - box.offsetHeight - 4}px`;
+  }, [shown]);
+
   const onTyped = useCallback((event) => {
-    hide();
     const el = textarea.current;
-    if (!enabled || !el || !/^insert(Text|CompositionText)$/.test(event.nativeEvent?.inputType || '')) return;
-    const at = el.selectionStart;
-    if (at !== el.selectionEnd || LETTER.test(el.value[at] || '')) return;
-    const line = el.value.slice(Math.max(0, at - 150), at).split('\n').pop();
+    seq.current++;
+    clearTimeout(timer.current);
+    /* Undoing a taken word leaves it selected, and the next letter would erase it. */
+    if (event.nativeEvent?.inputType === 'historyUndo' && taken.current && el) el.setSelectionRange(el.selectionEnd, el.selectionEnd);
+    taken.current = false;
+    const typing = /^insert(Text|CompositionText)$/.test(event.nativeEvent?.inputType || '');
+    const correcting = /^deleteContentBackward$/.test(event.nativeEvent?.inputType || '');
+    if (!enabled || !el || !(typing || correcting)) { setShown(null); return; }
+    const caret = el.selectionStart;
+    if (caret !== el.selectionEnd || LETTER.test(el.value[caret] || '')) { setShown(null); return; }
+    const line = el.value.slice(Math.max(0, caret - 200), caret).split('\n').pop();
     const prefix = line.match(TAIL)[1];
-    const before = line.slice(0, line.length - prefix.length);
-    const previous = / $/.test(before) ? before.trimEnd().match(TAIL)[1] : '';
-    if (prefix.length < 2 && (prefix || !previous)) return;
+    /* Only words of the same sentence say what comes next. */
+    const sentence = line.slice(0, line.length - prefix.length).split(/[^\u0621-\u063a\u0640-\u065f\u0670-\u06d3 ]/).pop();
+    const before = sentence.trim().split(/ +/).filter(Boolean).slice(-2);
+    if (prefix ? prefix.length < 2 : !typing || !before.length || !/ $/.test(sentence)) { setShown(null); return; }
+    if (!prefix) setShown(null);
 
     const mine = seq.current;
     timer.current = setTimeout(async () => {
       try {
-        const words = await suggestWords(projectId, prefix, previous);
-        if (mine !== seq.current || words.length === 0) return;
-        setShown({ words, prefix, at, ...caretPosition(el, at) });
+        const items = await suggestWords(projectId, prefix, before);
+        if (mine !== seq.current) return;
+        if (!items.length) { setShown(null); return; }
+        moved.current = false;
+        setAt(0);
+        setShown({ items, prefix, caret, line: parseFloat(getComputedStyle(el).lineHeight) || 40, ...caretPosition(el, caret) });
       } catch { /* suggestions are a bonus: the helper gate reports a lost connection */ }
-    }, 120);
-  }, [enabled, hide, projectId, textarea]);
+    }, prefix ? 60 : PAUSE);
+  }, [enabled, projectId, textarea]);
 
   const accept = (word) => {
     const el = textarea.current;
-    if (!el || !shown || el.selectionStart !== shown.at) { hide(); return; }
-    const { prefix, at } = shown;
+    if (!el || !shown || el.selectionStart !== shown.caret) { hide(); return; }
+    const { prefix, caret } = shown;
     hide();
     el.focus();
-    el.setSelectionRange(at - prefix.length, at);
-    const next = el.value[at];
+    el.setSelectionRange(caret - prefix.length, caret);
+    const next = el.value[caret];
     /* execCommand keeps Ctrl+Z working, which setting the value would break. */
     document.execCommand('insertText', false, word + (next && /\s/.test(next) ? '' : ' '));
+    taken.current = true;
     hide();
   };
 
   const onKeyDown = (e) => {
-    if (!shown || e.nativeEvent.isComposing) return;
-    if (e.key === 'Tab' && !e.shiftKey) { e.preventDefault(); accept(shown.words[0]); }
-    else if (e.key === 'Escape') { e.preventDefault(); hide(); }
-    else if (/^(Arrow|Home|End|Page)/.test(e.key)) hide();
+    if (!shown || e.nativeEvent.isComposing || e.ctrlKey || e.metaKey || e.altKey) return;
+    const step = { ArrowDown: 1, ArrowUp: -1 }[e.key];
+    if (step && !e.shiftKey) {
+      e.preventDefault();
+      moved.current = true;
+      setAt(i => (i + step + shown.items.length) % shown.items.length);
+    } else if ((e.key === 'Tab' && !e.shiftKey) || (e.key === 'Enter' && !e.shiftKey && moved.current)) {
+      e.preventDefault();
+      accept(shown.items[at].text);
+    } else if (e.key === 'Escape') { e.preventDefault(); hide(); }
+    else if (/^(Arrow|Home|End|Page|Enter|Tab)/.test(e.key)) hide();
   };
 
   const popup = shown && (
-    <div className="ws-words" style={{ top: shown.top, left: shown.left }} role="listbox" aria-label="كلمات مقترحة">
-      {shown.words.map((w, i) => (
-        <button type="button" key={w} role="option" aria-selected={i === 0} tabIndex={-1} onMouseDown={(e) => { e.preventDefault(); accept(w); }}>
-          {w}{i === 0 && <kbd>Tab</kbd>}
+    <div className="ws-words" ref={list} role="listbox" aria-label="كلمات مقترحة">
+      {shown.items.map(({ text, source }, i) => (
+        <button type="button" key={text} role="option" aria-selected={i === at} tabIndex={-1} onMouseDown={(e) => { e.preventDefault(); accept(text); }}>
+          <span>{shown.prefix && text.startsWith(shown.prefix) ? <><i>{shown.prefix}</i>{text.slice(shown.prefix.length)}</> : text}</span>
+          {FROM[source] && <small>{FROM[source]}</small>}
         </button>
       ))}
+      <div className="ws-keys" aria-hidden="true"><span><kbd>↑</kbd> <kbd>↓</kbd> تنقّل</span><span><kbd>Tab</kbd> اختر</span><span><kbd>Esc</kbd> أغلق</span></div>
     </div>
   );
   return { onTyped, onKeyDown, hide, popup };

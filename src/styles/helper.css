@@ -78,5 +78,6 @@
 :is(.ws-page, .pl-room) .helper-link { font-size: 13px; color: var(--muted, var(--text-muted, #92938F)); }
 :is(.ws-page, .pl-room) .helper-steps { margin: 0; padding-inline-start: 20px; font-size: 14px; line-height: 2; color: var(--text, var(--text-primary, #EDEDEB)); }
 :is(.ws-page, .pl-room) .helper-old { display: flex; gap: 12px; justify-content: center; padding: 8px 16px; font-size: 13px; background: var(--soft, var(--bg-active-nav, #1B1C20)); color: var(--text, var(--text-primary, #EDEDEB)); }
-:is(.ws-page, .pl-room) .helper-old a { color: inherit; }
+:is(.ws-page, .pl-room) .helper-old :is(a, button) { color: inherit; font: inherit; text-decoration: underline; text-underline-offset: 4px; background: none; border: 0; padding: 0; cursor: pointer; }
+.helper-old b { font-weight: 500; }
 .dev-here{margin-inline-start:10px;padding:2px 9px;border:1px solid var(--rule);border-radius:8px;font-size:12px;font-weight:500;color:var(--ink-soft)}

@@ -344,13 +344,14 @@
 
 /* --- word suggestions --- */
 .ws-page .page{position:relative}
-.ws-page .ws-words{
-  position:absolute;z-index:5;transform:translateX(-100%);display:flex;gap:2px;padding:4px;margin-top:4px;
-  background:var(--panel);border:1px solid var(--fb);border-radius:12px;box-shadow:0 6px 20px rgba(0,0,0,.18);white-space:nowrap
-}
-.ws-page .ws-words button{display:flex;align-items:center;gap:8px;background:none;border:0;border-radius:8px;padding:4px 12px;color:var(--text);font:400 19px/1.7 'Amiri',serif;cursor:pointer}
+.ws-page .ws-words{position:absolute;z-index:5;width:min(300px,100%);padding:5px;background:var(--panel);border:1px solid var(--fb);border-radius:14px;box-shadow:0 2px 4px rgba(0,0,0,.06),0 14px 36px rgba(0,0,0,.16)}
+.ws-page .ws-words button{display:flex;align-items:center;gap:10px;width:100%;background:none;border:0;border-radius:9px;padding:3px 12px;color:var(--text);text-align:start;cursor:pointer}
+.ws-page .ws-words button span{flex:1;min-width:0;font:400 20px/1.7 'Amiri',serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ws-page .ws-words button i{font-style:normal;color:var(--muted)}
+.ws-page .ws-words button small{font-size:11px;color:var(--muted)}
 .ws-page .ws-words button:hover,.ws-page .ws-words button[aria-selected="true"]{background:var(--soft)}
-.ws-page .ws-words kbd{font:400 11px 'Readex Pro',sans-serif;color:var(--muted);border:1px solid var(--fb);border-radius:6px;padding:1px 6px}
+.ws-page .ws-keys{display:flex;gap:12px;padding:6px 12px 4px;font-size:11px;color:var(--muted)}
+.ws-page .ws-words kbd{font:400 11px 'Readex Pro',sans-serif;border:1px solid var(--fb);border-radius:6px;padding:1px 6px}
 .ws-page .ws-suggest{background:none;border:0;color:var(--muted);font:400 13px 'Readex Pro',sans-serif;cursor:pointer;padding:8px 10px;border-radius:8px;flex:none}
 .ws-page .ws-suggest:hover{color:var(--text);background:var(--soft)}
 
