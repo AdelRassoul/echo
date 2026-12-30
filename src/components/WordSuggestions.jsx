@@ -21,6 +21,7 @@ function caretPosition(el, index) {
   return at;
 }
 
+const fold = (w) => w.replace(/[\u064b-\u065f\u0670\u0640]/g, '').replace(/[أإآٱ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه');
 const FROM = { language: '', project: 'من مشروعك', library: 'من مكتبتك' };
 const PAUSE = 450;   // a next word is offered only when the writer stops for a moment
 
@@ -69,7 +70,15 @@ export default function useWordSuggestions(textarea, projectId, enabled) {
     const sentence = line.slice(0, line.length - prefix.length).split(/[^\u0621-\u063a\u0640-\u065f\u0670-\u06d3 ]/).pop();
     const before = sentence.trim().split(/ +/).filter(Boolean).slice(-2);
     if (prefix ? prefix.length < 2 : !typing || !before.length || !/ $/.test(sentence)) { setShown(null); return; }
-    if (!prefix) setShown(null);
+    /* The list on screen narrows at once with each letter; a fuller one replaces it when it arrives. */
+    setShown(old => {
+      if (!old || !prefix || !old.prefix || caret - prefix.length !== old.caret - old.prefix.length) return null;
+      const typed = fold(prefix);
+      const items = old.items.filter(i => fold(i.text).startsWith(typed) && fold(i.text) !== typed);
+      return items.length ? { ...old, items, prefix, caret, ...caretPosition(el, caret) } : null;
+    });
+    setAt(0);
+    moved.current = false;
 
     const mine = seq.current;
     timer.current = setTimeout(async () => {

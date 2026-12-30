@@ -84,7 +84,7 @@ export default function Editor({ projectId, node, content, onChange, onSelection
       } catch (err) { if (alive) onLabels({ state: err?.code === 'classifier_missing' ? 'missing' : 'idle', rows: {} }); }
       try { await findEchoes(node.id, paragraphs, () => alive, setEchoes); }
       catch { /* the search model is not installed yet */ }
-    }, 900);
+    }, 2500);   // heavy work: only once the writer has really stopped
     return () => { alive = false; clearTimeout(classifyTimer.current); };
   }, [content, node?.id, isText, labelsKey]);
 
