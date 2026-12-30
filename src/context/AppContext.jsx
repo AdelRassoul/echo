@@ -9,7 +9,6 @@ import {
   getDeviceName,
   getDefaultDeviceName,
   setDeviceName,
-  setDeviceUuid,
   getPlatform,
   readPending
 } from '../api/session';
@@ -168,8 +167,6 @@ export const AppProvider = ({ children }) => {
     res?.deviceName ??
     fallbackDeviceName;
 
-  // Persist the backend-approved identity immediately.
-  setDeviceUuid(backendDeviceUuid);
   setDeviceName(backendDeviceName);
 
   const ms = Date.parse(res.expires_at);

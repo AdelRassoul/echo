@@ -1,6 +1,6 @@
 /* The account's devices — cloud backend. */
-import { fetchDevices, renameDeviceRequest, revokeDeviceByUuidRequest } from './auth';
-import { readSession, clearSession, getDeviceUuid } from './session';
+import { fetchDevices, keepOnlyThisRequest, renameDeviceRequest, revokeDeviceByUuidRequest } from './auth';
+import { readSession, clearSession, setDeviceName } from './session';
 
 const parseTime = (v) => {
   const t = Date.parse(v);
@@ -12,9 +12,8 @@ export const listDevices = async () => {
   if (!s?.token) return [];
 
   const res = await fetchDevices(s.token);
-  const currentUuid = getDeviceUuid();
 
-  return (res.devices || []).map(d => {
+  return (res.devices || []).filter(d => !d.revoked).map(d => {
     const platform = d.platform || '';
     const isMobile = /iPhone|iPad|Android/i.test(platform);
 
@@ -32,9 +31,9 @@ export const listDevices = async () => {
       revoked: !!d.revoked,
       has_active_lease: !!d.has_active_lease,
       lease_expires_at: parseTime(d.lease_expires_at),
-      is_current: d.device_uuid === currentUuid
+      is_current: d.current ?? d.device_uuid === s.deviceUuid
     };
-  });
+  }).sort((a, b) => b.is_current - a.is_current || (b.last_seen_at || 0) - (a.last_seen_at || 0));
 };
 
 export const renameDevice = async (deviceUuid, newName) => {
@@ -49,7 +48,10 @@ export const renameDevice = async (deviceUuid, newName) => {
     new_name: name,
     token: s.token
   });
+  if (deviceUuid === s.deviceUuid) setDeviceName(name);   // or the next login would bring the old name back
 };
+
+export const keepOnlyThisDevice = () => keepOnlyThisRequest(readSession()?.token || '');
 
 /**
  * Revoke a device by UUID.
@@ -65,7 +67,7 @@ export const revokeDevice = async (deviceUuid) => {
     token: s.token
   });
 
-  const isCurrent = deviceUuid === getDeviceUuid();
+  const isCurrent = deviceUuid === s.deviceUuid;
   if (isCurrent) clearSession();
 
   return { isCurrent };

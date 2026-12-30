@@ -47,9 +47,12 @@ export const getPlatform = () => detect().platform;
 /** Suggested friendly device name. User can override it. */
 export const getDefaultDeviceName = () => detect().platform;
 
-/** Stable per browser/install UUID — generated once, then persisted. */
+/** One ID for this browser, made once and never changed. An earlier version saved it without
+    quotes and then could not read it back, so each login looked like a new device. */
 export const getDeviceUuid = () => {
-  const stored = read(DEVICE_UUID_KEY);
+  let raw = null;
+  try { raw = localStorage.getItem(DEVICE_UUID_KEY); } catch { /* storage blocked */ }
+  const stored = raw?.match(/^"?([0-9a-f-]{36})"?$/i)?.[1];
   if (stored) return stored;
 
   let id;
@@ -79,8 +82,3 @@ export const setDeviceName = (name) => {
 export const readPending = () => read(PENDING_KEY);
 export const writePending = (p) => write(PENDING_KEY, p);
 export const clearPending = () => { try { localStorage.removeItem(PENDING_KEY); } catch { /* ignore */ } };
-
-export const setDeviceUuid = (uuid) => {
-  if (!uuid) return;
-  localStorage.setItem('echo_device_uuid', String(uuid));
-};

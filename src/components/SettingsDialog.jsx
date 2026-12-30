@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useApp } from '../context/AppContext';
-import { listDevices, revokeDevice, renameDevice } from '../api/devices';
+import { keepOnlyThisDevice, listDevices, revokeDevice, renameDevice } from '../api/devices';
 import { getSettings } from '../api/local';
 import { toArabicDigits, getRelativeTime } from '../utils';
 import { DEFAULT_FONT_PREFS, saveFontPrefs } from '../fonts';
@@ -69,6 +69,17 @@ export default function SettingsDialog({ onClose }) {
     });
   };
 
+  const others = (devices || []).filter(d => !d.is_current).length;
+  const handleKeepOnlyThis = () => setConfirmReq({
+    title: 'إزالة الأجهزة الأخرى',
+    body: 'سيخرج حسابك من كل جهاز ومتصفح غير هذا. ما كُتب عليها يبقى فيها، ويمكنك تسجيل الدخول منها مجددًا.',
+    confirmLabel: 'أزل الأجهزة الأخرى',
+    onConfirm: async () => {
+      try { await keepOnlyThisDevice(); setDevices(list => list.filter(d => d.is_current)); setMessage('بقي هذا الجهاز وحده.'); }
+      catch (err) { setError(err?.message || 'تعذّرت إزالة الأجهزة'); }
+    }
+  });
+
   const handleRename = async (device) => {
     const name = renameVal.trim();
     if (!name) return;
@@ -133,19 +144,22 @@ export default function SettingsDialog({ onClose }) {
                   ) : (
                     <>
                       <div style={{ flex: 1, minWidth: 0 }}>
-                        <div style={{ fontSize: 15, fontWeight: 600, color: 'var(--ink)' }}>{d.device_name}</div>
+                        <div style={{ fontSize: 15, fontWeight: 600, color: 'var(--ink)' }}>{d.device_name}{d.is_current && <small className="dev-here">هذا الجهاز</small>}</div>
                         <div style={{ fontSize: 13, color: 'var(--ink-faint)', marginTop: 2 }}>آخر استخدام {getRelativeTime(d.last_seen_at)}</div>
                       </div>
                       <button type="button" className="compose-link" style={{ color: 'var(--ink-soft)' }} onClick={() => { setRenaming(d.id); setRenameVal(d.device_name); }}>
                         إعادة تسمية
                       </button>
-                      <button type="button" className="compose-link" style={{ color: 'var(--clay)' }} onClick={() => handleRevoke(d)}>
+                      {!d.is_current && <button type="button" className="compose-link" style={{ color: 'var(--clay)' }} onClick={() => handleRevoke(d)}>
                         إلغاء
-                      </button>
+                      </button>}
                     </>
                   )}
                 </div>
               ))}
+              {others > 1 && devices.some(d => d.is_current) && (
+                <div className="bk-row"><small>كل متصفح يُحسب جهازًا مستقلًا.</small><button type="button" className="lb-btn" onClick={handleKeepOnlyThis}>أزل الأجهزة الأخرى ({toArabicDigits(others)})</button></div>
+              )}
 
               <h3 style={{ fontSize: 17, fontWeight: 700, margin: '32px 0 10px' }}>نسخ احتياطي مشفّر</h3>
               <BackupSection userId={user.id} />

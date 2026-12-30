@@ -77,4 +77,7 @@ export const revokeDeviceByUuidRequest = ({ device_uuid, token }) => request('/d
   body: { device_uuid, token }
 });
 
+/** Signs out every other device. @param {string} token @returns {Promise<{removed: number}>} */
+export const keepOnlyThisRequest = (token) => request('/device/keep-only-this', { body: { token } });
+
 export const health = () => request('/health', { method: 'GET' });
