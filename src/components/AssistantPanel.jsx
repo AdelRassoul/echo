@@ -121,6 +121,7 @@ function OwnQuota({ own }) {
     return (
       <div className="as-quota"><span>مفتاحك في {label}</span>
         <small>{used}. {own.service === 'gemini' ? 'لا تخبرنا Google بما بقي. اكتب حدّك اليومي في الإعدادات لنحسبه لك.'
+          : own.service === 'claude' ? <>تحاسب Claude بالمال لا بعدد الطلبات. رصيدك في <a href="https://platform.claude.com/spending/billing" target="_blank" rel="noopener noreferrer">صفحة الفوترة</a>.</>
           : own.service === 'openrouter' ? (left === undefined ? 'نسأل عما بقي…' : 'لم تذكر الخدمة حدًّا لهذا المفتاح.') : 'يظهر ما بقي بعد أول طلب.'}</small>
       </div>
     );

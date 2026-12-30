@@ -10,7 +10,8 @@ export const SERVICES = [
   { id: 'gemini', label: 'Google Gemini', site: 'https://aistudio.google.com/apikey', suggest: /^gemini-[\d.]+-flash-lite$/ },
   { id: 'openai', label: 'OpenAI', site: 'https://platform.openai.com/api-keys', suggest: /mini$/ },
   { id: 'groq', label: 'Groq', site: 'https://console.groq.com/keys', suggest: /llama.*versatile/ },
-  { id: 'openrouter', label: 'OpenRouter', site: 'https://openrouter.ai/keys', suggest: /:free$/ }
+  { id: 'openrouter', label: 'OpenRouter', site: 'https://openrouter.ai/keys', suggest: /:free$/ },
+  { id: 'claude', label: 'Claude', site: 'https://platform.claude.com/', suggest: /^claude-haiku/ }
 ];
 
 /* The writer's own key stays in this browser, for this account. It travels with each request
