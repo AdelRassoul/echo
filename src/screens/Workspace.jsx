@@ -15,6 +15,7 @@ import SnapshotsSidebar from '../components/SnapshotsSidebar';
 import NewFileDialog from '../components/NewFileDialog';
 import { follow, insertText } from '../insert';
 import AssistantPanel from '../components/AssistantPanel';
+import SavedResults from '../components/SavedResults';
 import ProjectAnalysis from '../components/ProjectAnalysis';
 import EchoDialog from '../components/EchoDialog';
 import ConfirmDialog from '../components/ConfirmDialog';
@@ -549,7 +550,7 @@ export default function Workspace() {
               labels={labels}
               labelsKey={labelsKey}
               onLabels={setLabels}
-              place={panes.snap && panes.tab === 'assistant' ? selection : null}
+              place={panes.snap && panes.tab !== 'snapshots' ? selection : null}
               preview={preview}
               added={added}
               onEchoClick={setEchoSnippet}
@@ -566,7 +567,7 @@ export default function Workspace() {
               <div className="side-inner">
                 <div className="side-head">
                   <div className="seg side-tabs" role="tablist">
-                    {[['assistant', 'المساعد'], ['snapshots', 'اللقطات']].map(([id, label]) => (
+                    {[['assistant', 'المساعد'], ['results', 'النتائج'], ['snapshots', 'اللقطات']].map(([id, label]) => (
                       <button type="button" key={id} role="tab" aria-selected={panes.tab === id} className={panes.tab === id ? 'on' : ''} onClick={() => setPane('tab', id)}>{label}</button>
                     ))}
                   </div>
@@ -584,6 +585,12 @@ export default function Workspace() {
                   onBeforeAnalysis={saveAll}
                   settingsKey={settingsKey}
                   onClassifierReady={() => setLabelsKey(k => k + 1)}
+                /> : panes.tab === 'results' ? <SavedResults
+                  nodeId={activeId}
+                  isText={!!node && (node.type === 'txt' || node.type === 'md')}
+                  place={selection}
+                  onApply={handleApply}
+                  onPreview={setPreview}
                 /> : <SnapshotsSidebar
                   nodeId={activeId}
                   currentContent={content}

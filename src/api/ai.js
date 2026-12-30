@@ -29,7 +29,10 @@ const cloud = (path, body, timeoutMs = 120000) => request(`/ai/${path}`, { body:
 
 const ask = async (path, body) => {
   const own = readOwnKey();
-  const r = await cloud(path, own ? { ...body, own: { service: own.service, key: own.key, model: own.model } } : body);
+  onTheWay++;
+  let r;
+  try { r = await cloud(path, own ? { ...body, own: { service: own.service, key: own.key, model: own.model } } : body); }
+  finally { onTheWay--; }
   if (own) { try { localStorage.setItem(countName(), JSON.stringify({ day: today(), used: ownUsedToday() + 1 })); } catch { /* only a counter */ } }
   return r;
 };
@@ -90,7 +93,38 @@ export const keepResults = async (nodeId, action, about, items) => {
   return items.map((i, n) => ({ ...i, savedId: r.suggestion_ids[n] }));
 };
 
-export const listKept = async (nodeId) => (await helperFetch(`/nodes/${nodeId}/suggestions`)).batches.map(b => ({
+/* An answer costs quota, so it is kept the moment it arrives, before anything is shown and
+   whichever file is open by then. If the helper is away, it waits here and is kept later. */
+export const RESULT_LABELS = { continue: 'أكمل', rephrase: 'صياغة بديلة', longer: 'أطِل', inspire: 'إلهام', summary: 'لخّص', custom: 'نفّذ طلبي', web: 'من الويب', books: 'كتب للإلهام' };
+export const RESULTS_CHANGED = 'echo-results';
+const waitingName = () => `echo_ai_waiting:${readSession()?.username || ''}`;
+const setWaiting = (list) => { if (list.length) localStorage.setItem(waitingName(), JSON.stringify(list)); else localStorage.removeItem(waitingName()); };
+export const saveResults = async (nodeId, action, about, items) => {
+  let kept = items;
+  try { kept = await keepResults(nodeId, action, about, items); }
+  catch { try { setWaiting([...(read(waitingName()) || []), { nodeId, action, about, items }]); } catch { /* no room: it is still on screen */ } }
+  window.dispatchEvent(new Event(RESULTS_CHANGED));
+  return kept;
+};
+let flushing = null;
+const keepWaiting = () => {
+  flushing ??= (async () => {
+    for (let list = read(waitingName()) || []; list.length; list = read(waitingName()) || []) {
+      const w = list[0];
+      try { await keepResults(w.nodeId, w.action, w.about, w.items); }
+      catch (err) { if (![400, 404, 422].includes(err?.status)) throw err; /* such as a file deleted since */ }
+      setWaiting((read(waitingName()) || []).slice(1));
+    }
+  })().catch(() => {}).finally(() => { flushing = null; });
+  return flushing;
+};
+
+/* Leaving while an answer is on its way would lose it, so the browser asks first. */
+let onTheWay = 0;
+window.addEventListener('beforeunload', (e) => { if (onTheWay) e.preventDefault(); });
+
+export const listKept = async (nodeId) => { await keepWaiting(); return readKept(nodeId); };
+const readKept = async (nodeId) => (await helperFetch(`/nodes/${nodeId}/suggestions`)).batches.map(b => ({
   id: b.batch, ...nameOf(b), at: Date.parse(b.created_at),
   items: b.items.map(i => {
     const base = { id: `s${i.suggestion_id}`, savedId: i.suggestion_id, used: i.outcome === 'accepted', text: i.body, title: i.source_title, url: i.source_url };

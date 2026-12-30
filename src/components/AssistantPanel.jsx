@@ -4,11 +4,11 @@ import { MAX_REFS, findReferences } from '../api/library';
 import References from './References';
 import { downloadClassifier, getClassifier, getProjectAnalysis } from '../api/writing';
 import {
-  MAX_TEXT, MOST_AROUND, SERVICES, canAskAi, costOf, copiedFrom, forgetKept, getQuota, keepResults, listKept, markUsed, ownUsedToday, readOwnKey, suggestBooks, webSnippets, write
+  MAX_TEXT, MOST_AROUND, SERVICES, canAskAi, costOf, copiedFrom, getQuota, markUsed, ownUsedToday, readOwnKey, saveResults, suggestBooks, webSnippets, write
 } from '../api/ai';
 import { getSettings, updateSettings } from '../api/local';
 import { follow, isCursor } from '../insert';
-import { getRelativeTime, splitParagraphs, toArabicDigits } from '../utils';
+import { splitParagraphs, toArabicDigits } from '../utils';
 
 /* `on`: what the action works with. "passage" is the selection, or the line the cursor is in.
    `sends`: what leaves the device, said before the click. */
@@ -32,7 +32,12 @@ const LEVELS = [
 ];
 const BEFORE = 2500, AFTER = 1200;   // letters of what is around
 const CERTAINTY = { confident: 'واثق', likely: 'محتمل', uncertain: 'غير مؤكد' };
-const short = (text, n = 60) => (text.length > n ? `${text.slice(0, n).replace(/\s+\S*$/, '')}…` : text);
+/* A passage of someone else goes into the text as a quotation, with its source. */
+export const quote = (s, action) => {
+  const source = action === 'web' ? `${s.title}، ${s.site}، ${s.url}` : [s.title, s.author].filter(Boolean).join('، ');
+  return `«${s.text.replace(/\n+/g, ' ')}» (${source})`;
+};
+export const short = (text, n = 60) => (text.length > n ? `${text.slice(0, n).replace(/\s+\S*$/, '')}…` : text);
 const ending = (text, n = 40) => (text.length > n ? `…${text.slice(-n).replace(/^\S*\s+/, '')}` : text);
 
 /* What the cursor or selection means, in words. */
@@ -124,7 +129,6 @@ export default function AssistantPanel({ projectId, nodeId, isText, content, pla
   const [error, setError] = useState('');
   const [quota, setQuota] = useState(null);
   const [own, setOwn] = useState(readOwnKey);
-  const [kept, setKept] = useState([]);
   const [copied, setCopied] = useState('');
   const [skip, setSkip] = useState(() => getSettings(user.id).skippedBooks || []);
   const [level, setLevel] = useState(() => getSettings(user.id).aiContext || (getSettings(user.id).aiReferences ? 'echo' : 'normal'));
@@ -146,14 +150,6 @@ export default function AssistantPanel({ projectId, nodeId, isText, content, pla
     setOwn(readOwnKey());
     if (canAskAi()) getQuota().then(setQuota).catch(() => {});
   }, [settingsKey]);
-
-  /* Earlier results of this file. */
-  useEffect(() => {
-    let alive = true;
-    setKept([]);
-    if (isText) listKept(nodeId).then(list => { if (alive) setKept(list); }).catch(() => {});
-    return () => { alive = false; };
-  }, [nodeId, isText]);
 
   /* The answer may land below the buttons that asked for it. */
   const results = useRef(null);
@@ -245,8 +241,10 @@ export default function AssistantPanel({ projectId, nodeId, isText, content, pla
     if (asks && !canAskAi()) { setError('هذه الميزة تحتاج إلى تسجيل الدخول عبر الإنترنت.'); return; }
     const me = ++seq.current;
     setBusy(action.id);
+    /* The place is followed from now on, so writing while waiting does not move the answer elsewhere. */
+    setShown(null); setAim(place);
+    const atCursor = isCursor(place);
     try {
-      const target = place;
       const used = sent ? await refsFor(action, sent) : [];
       if (me !== seq.current) return;
       if (sent && !action.alone && level === 'echo' && !used.length) setNote('لم نجد مقاطع شبيهة في كتبك ومشاريعك، فأُرسل النص وما حوله فقط.');
@@ -255,20 +253,15 @@ export default function AssistantPanel({ projectId, nodeId, isText, content, pla
         r = await write(action.id, { ...sent, ask: wish.trim(), refs: used }, kind);
         r = { ...r, items: written(r.texts, used) };
       } else r = await fetchers[action.id]();
+      let { items } = r;
+      if (asks && isText && items.length) {
+        items = await saveResults(nodeId, action.id, action.on === 'project' ? '' : action.wish ? `${wish.trim()}${now.passage ? ` — ${now.passage}` : ''}` : action.on === 'place' ? ending(now.before, 80) : now.passage, items);
+      }
       if (me !== seq.current) return;
       if (r.left_today !== undefined) setQuota(q => (q ? { ...q, left: r.left_today } : q));
       if (own) setOwn({ ...own });
-      setAim(target);
-      setShown({ action, items: r.items, empty: r.empty, atCursor: isCursor(target) });
+      setShown({ action, items, empty: r.empty, atCursor, kept: asks && isText });
       setAnswers(n => n + 1);
-      if (asks && isText && r.items.length) {
-        try {
-          const items = await keepResults(nodeId, action.id, action.on === 'project' ? '' : action.wish ? `${wish.trim()} — ${now.passage}` : action.on === 'place' ? ending(now.before, 80) : now.passage, r.items);
-          if (me === seq.current) setShown(s => (s ? { ...s, items } : s));
-          const list = await listKept(nodeId);
-          if (me === seq.current) setKept(list);
-        } catch { /* the results are on screen; only the copy was not kept */ }
-      }
     } catch (err) { if (me === seq.current) setError(err?.message || 'تعذّر إتمام الطلب'); }
     finally { if (me === seq.current) setBusy(null); }
   };
@@ -278,27 +271,8 @@ export default function AssistantPanel({ projectId, nodeId, isText, content, pla
     onApply(text, how, where);
     if (!item.savedId) return;
     markUsed(nodeId, item.savedId).catch(() => {});
-    setKept(list => list.map(b => ({ ...b, items: b.items.map(i => (i.savedId === item.savedId ? { ...i, used: true } : i)) })));
   };
-  /* An old result is shown again without a new request. What it was made for may have changed
-     since, so it can be put at the cursor but does not replace anything. */
-  const reopen = (batch) => {
-    seq.current++;
-    setError(''); setNote(''); setBusy(null); setAim(null);
-    setShown({ action: ACTIONS.find(a => a.id === batch.action), items: batch.items, from: batch });
-    setAnswers(n => n + 1);
-  };
-  const forget = async (batch) => {
-    try {
-      await forgetKept(nodeId, batch.id);
-      setKept(list => list.filter(b => b.id !== batch.id));
-      if (shown?.from?.id === batch.id) setShown(null);
-    } catch (err) { setError(err?.message || 'تعذّر الحذف'); }
-  };
-  const quoted = (s) => {
-    const source = shown.action.id === 'web' ? `${s.title}، ${s.site}، ${s.url}` : [s.title, s.author].filter(Boolean).join('، ');
-    return `«${s.text.replace(/\n+/g, ' ')}» (${source})`;
-  };
+  const quoted = (item) => quote(item, shown.action.id);
   const copy = async (text) => { try { await navigator.clipboard.writeText(text); setCopied(text); } catch { setError('تعذّر النسخ'); } };
   const dismiss = (book) => {
     const next = [...skip, book.title];
@@ -330,9 +304,9 @@ export default function AssistantPanel({ projectId, nodeId, isText, content, pla
       }
       case 'web': return <>{insertHere(quoted(item), item)}<a className="as-btn" href={item.url} target="_blank" rel="noopener noreferrer">افتح الصفحة</a></>;
       case 'rephrase': case 'longer': case 'custom':
-        return <>{!shown.from && !shown.atCursor && put({ label: 'استبدل المحدد', how: 'replace', where: aim, text: item.text, item })}{insertHere(item.text, item)}</>;
+        return <>{!shown.atCursor && put({ label: 'استبدل المحدد', how: 'replace', where: aim, text: item.text, item })}{insertHere(item.text, item)}</>;
       case 'summary': return <>{insertHere(item.text, item)}<button type="button" className="as-btn" onClick={() => copy(item.text)}>{copied === item.text ? 'نُسخ' : 'انسخ'}</button></>;
-      case 'continue': return shown.from ? insertHere(item.text, item) : put({ label: 'أكمل بهذا', how: 'continue', where: aim, text: item.text, item });
+      case 'continue': return put({ label: 'أكمل بهذا', how: 'continue', where: aim, text: item.text, item });
       case 'inspire': return <button type="button" className="as-btn" onClick={() => copy(item.text)}>{copied === item.text ? 'نُسخت' : 'انسخ'}</button>;
       default: return (
         <>
@@ -410,8 +384,8 @@ export default function AssistantPanel({ projectId, nodeId, isText, content, pla
       {shown && (
         <section className="as-results" ref={results} aria-label={shown.action.label}>
           <div className="as-rhead">
-            <b>{shown.action.label}{shown.from && ` · ${getRelativeTime(shown.from.at)}`}</b>
-            {shown.action.writes && <small>كتبها نموذج لغوي. راجعها.</small>}
+            <b>{shown.action.label}</b>
+            {(shown.action.writes || shown.kept) && <small>{shown.action.writes ? 'كتبها نموذج لغوي. راجعها. ' : ''}{shown.kept ? 'محفوظة في «النتائج».' : ''}</small>}
             <button type="button" className="as-btn" onClick={() => { setShown(null); setAim(null); }}>إخفاء</button>
           </div>
           {shown.items.length === 0 && <p className="snap-empty">{shown.empty}</p>}
@@ -429,21 +403,6 @@ export default function AssistantPanel({ projectId, nodeId, isText, content, pla
         </section>
       )}
       <Quota quota={quota} own={own} />
-
-      {kept.length > 0 && (
-        <details className="as-kept">
-          <summary>نتائج سابقة لهذا الملف ({toArabicDigits(kept.length)})</summary>
-          {kept.map(b => (
-            <div key={b.id} className={`as-old${shown?.from?.id === b.id ? ' on' : ''}`}>
-              <button type="button" className="as-open" onClick={() => reopen(b)}>
-                <b>{ACTIONS.find(a => a.id === b.action)?.label}{b.items.some(i => i.used) ? ' · استُعمل' : ''}</b>
-                <small>{getRelativeTime(b.at)}{b.about ? ` · «${short(b.about, 40)}»` : ''}</small>
-              </button>
-              <button type="button" className="as-forget" onClick={() => forget(b)} aria-label="حذف هذه النتيجة" title="حذف">×</button>
-            </div>
-          ))}
-        </details>
-      )}
     </div>
   );
 }
