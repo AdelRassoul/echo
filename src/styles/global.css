@@ -484,3 +484,8 @@ select:-webkit-autofill {
   font-family: var(--ed-font); font-size: var(--ed-size); line-height: var(--ed-line);
   color: var(--ink-soft); margin-top: 14px;
 }
+
+/* --- a newer site is published --- */
+.site-new { position: fixed; inset-block-end: 20px; inset-inline: 0; margin-inline: auto; width: fit-content; z-index: 50; display: flex; align-items: center; gap: 14px; padding: 9px 10px 9px 18px; padding-inline: 18px 10px; border-radius: 13px; background: #17171A; color: #F2F2EF; font: 400 14px 'Readex Pro', sans-serif; box-shadow: 0 10px 30px rgba(0,0,0,.25); }
+.site-new button { font: inherit; background: #F2F2EF; color: #17171A; border: 0; border-radius: 9px; padding: 6px 14px; cursor: pointer; }
+.dev-version { margin-top: 24px; }

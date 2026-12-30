@@ -4,6 +4,7 @@ import LoginScreen from './screens/LoginScreen';
 import VerifyScreen from './screens/VerifyScreen';
 import ProjectList from './screens/ProjectList';
 import Workspace from './screens/Workspace';
+import SiteUpdate from './components/SiteUpdate';
 
 const LoadingScreen = () => (
   <div style={{ padding: '40px', textAlign: 'center' }}>
@@ -18,6 +19,8 @@ function App() {
   if (loading) return <LoadingScreen />;
 
   return (
+    <>
+    <SiteUpdate />
     <Routes>
       <Route path="/" element={!user ? <LoginScreen /> : <Navigate to="/projects" replace />} />
       <Route path="/verify" element={!user ? <VerifyScreen /> : <Navigate to="/projects" replace />} />
@@ -25,6 +28,7 @@ function App() {
       <Route path="/workspace/:projectId" element={user ? <Workspace /> : <Navigate to="/" replace />} />
       <Route path="*" element={<Navigate to={user ? '/projects' : '/'} replace />} />
     </Routes>
+    </>
   );
 }
 

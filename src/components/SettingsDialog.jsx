@@ -9,6 +9,7 @@ import Dialog from './Dialog';
 import AiKeySection from './AiKeySection';
 import BackupSection from './BackupSection';
 import { WAKING } from '../api/client';
+import { useHelper } from './HelperGate';
 
 const Seg = ({ label, value, options, onPick }) => (
   <div style={{ marginBottom: 18 }}>
@@ -31,6 +32,7 @@ const Seg = ({ label, value, options, onPick }) => (
 
 export default function SettingsDialog({ onClose }) {
   const { user } = useApp();
+  const helper = useHelper();
 
   const [prefs, setPrefs] = useState(() => ({ ...DEFAULT_FONT_PREFS, ...getSettings(user.id) }));
   const [devices, setDevices] = useState(null);
@@ -163,6 +165,7 @@ export default function SettingsDialog({ onClose }) {
 
               <h3 style={{ fontSize: 17, fontWeight: 700, margin: '32px 0 10px' }}>نسخ احتياطي مشفّر</h3>
               <BackupSection userId={user.id} />
+              <p className="lb-quiet dev-version">إصدار المساعد: <bdi>{helper.health?.version || '—'}</bdi></p>
       </Dialog>
 
       <ConfirmDialog
