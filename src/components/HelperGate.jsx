@@ -27,18 +27,32 @@ export function HelperConnectButton({ className = '' }) {
 }
 
 /* One press: the helper downloads its new version, restarts, and the page reconnects. */
+const TRIES = 60;   // a slow connection drops; the helper goes on from the byte it reached
 function UpdateButton() {
   const [now, setNow] = useState(null);
-  const busy = now?.state === 'downloading' || now?.state === 'installing';
+  const [tries, setTries] = useState(0);
+  const again = now?.state === 'failed' && tries > 0 && tries < TRIES;
+  const busy = now?.state === 'downloading' || now?.state === 'installing' || again;
+  /* The page may have been reloaded while it was working. */
+  useEffect(() => { getUpdate().then(u => { if (u.state === 'downloading' || u.state === 'installing') { setTries(1); setNow(u); } }).catch(() => {}); }, []);
   useEffect(() => {
     if (!busy) return undefined;
-    const timer = setInterval(() => getUpdate().then(setNow).catch(() => checkHelper({ quiet: true })), 1500);
+    const look = () => getUpdate().then(setNow).catch(() => checkHelper({ quiet: true }));
+    const resume = () => { setTries(n => n + 1); updateHelper().then(setNow).catch(() => checkHelper({ quiet: true })); };
+    const timer = setInterval(again ? resume : look, again ? 4000 : 1500);
     return () => clearInterval(timer);
-  }, [busy]);
-  const start = () => updateHelper().then(setNow).catch(() => setNow({ state: 'failed' }));
+  }, [busy, again]);
+  const start = () => { setTries(1); updateHelper().then(setNow).catch(() => { setTries(0); setNow({ state: 'failed' }); }); };
+  const percent = now?.total ? ` ${toArabicDigits(Math.floor((now.done / now.total) * 100))}٪` : '';
   if (now?.state === 'installing') return <b>يُثبَّت التحديث…</b>;
-  if (busy) return <b>يُنزَّل التحديث{now.total ? ` ${toArabicDigits(Math.floor((now.done / now.total) * 100))}٪` : '…'}</b>;
-  return <button type="button" onClick={start}>{now?.state === 'failed' ? 'لم يكتمل. حاول مجددًا' : 'حدّث الآن'}</button>;
+  if (again) return <b>انقطع الاتصال{percent && ` عند${percent}`}. نكمل من حيث توقفنا…</b>;
+  if (busy) return <b>يُنزَّل التحديث{percent || '…'} يُثبَّت وحده، فتابع الكتابة.</b>;
+  return (
+    <>
+      <button type="button" onClick={start}>{now?.state === 'failed' ? 'لم يكتمل. حاول مجددًا' : 'حدّث الآن'}</button>
+      {now?.state === 'failed' ? <a href={DOWNLOAD} download>أو نزّله بنفسك</a> : <small>يحدّث نفسه، دون ملف تفتحه.</small>}
+    </>
+  );
 }
 
 /* Connects by itself, and keeps trying quietly while the helper is away: the screen
