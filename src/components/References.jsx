@@ -3,6 +3,7 @@ import { MAX_REFS, findReferences, listBooks } from '../api/library';
 import { listProjects } from '../api/projects';
 import { toArabicDigits } from '../utils';
 import Dialog from './Dialog';
+import Match from './Match';
 
 /* The passage, with the words already taken from it marked. */
 function Passage({ text, taken }) {
@@ -118,7 +119,7 @@ export default function References({ userId, projectId, action, refs, setRefs, t
               const mine = cut?.of === r.key;
               return (
                 <li key={r.key}>
-                  <small>{r.own ? 'من كتابتك · ' : ''}{r.label}</small>
+                  <small>{r.own ? 'من كتابتك · ' : ''}{r.label}<Match r={r} /></small>
                   <p data-passage={r.key}><Passage text={r.text} taken={taken} /></p>
                   <div className="as-take">
                     {/* Pressing must not clear the highlight it is about. */}

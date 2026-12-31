@@ -506,6 +506,7 @@
 .ws-page .as-panel{gap:20px}
 .ws-page .br-echo{display:block;width:100%;text-align:start}
 .ws-page .br-echo:hover{border-color:var(--muted);background:var(--soft)}
-.ws-page .br-echo span{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;margin:4px 0 6px;font:400 17px/1.8 'Amiri',serif;overflow-wrap:anywhere}
+.ws-page .br-echo>span{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;margin:4px 0 6px;font:400 17px/1.8 'Amiri',serif;overflow-wrap:anywhere}
 .ws-page .as-card.br-echo b{font-size:12.5px;font-weight:500;text-decoration:underline;text-underline-offset:4px}
 .ws-page .lb-dialog:focus-visible{outline:none}
+.ws-page .br-match{display:block;font-size:12px;line-height:1.7;color:var(--muted)}

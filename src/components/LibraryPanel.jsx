@@ -4,7 +4,7 @@ import Dialog from './Dialog';
 import LibraryReader from './LibraryReader';
 import { ExportBooksDialog, ImportButton } from './Transfer';
 import {
-  listBooks, addBook, deleteBook, retryBook, searchLibrary, getModel, downloadModel, isWorking, BOOK_TYPES
+  listBooks, kindName, addBook, deleteBook, retryBook, searchLibrary, getModel, downloadModel, isWorking, BOOK_TYPES
 } from '../api/library';
 import { toArabicDigits } from '../utils';
 
@@ -93,10 +93,11 @@ export default function LibraryPanel({ userId, onImport, reloadKey }) {
   useEffect(() => { load(); }, [load, reloadKey]);
 
   /* Follow the helper only while it has something to do. */
-  const busy = model?.state === 'downloading' || (books || []).some(isWorking);
+  const quick = model?.state === 'downloading' || (books || []).some(isWorking);
+  const busy = quick || (books || []).some(b => b.classifying);
   useEffect(() => {
     if (!busy) return undefined;
-    const timer = setTimeout(load, 1500);
+    const timer = setTimeout(load, quick ? 1500 : 6000);
     return () => clearTimeout(timer);
   }, [busy, books, model, load]);
 
@@ -215,6 +216,7 @@ export default function LibraryPanel({ userId, onImport, reloadKey }) {
             <button type="button" key={r.key} className="lb-result-card" onClick={() => openAt(r)}>
               <span className="lb-source">{r.own ? 'من كتابتك · ' : ''}{r.label}</span>
               <span className="lb-passage">{r.text}</span>
+              {r.kind && <span className="lb-source">{kindName(r.kind)}</span>}
             </button>
           ))}
         </section>
@@ -239,6 +241,7 @@ export default function LibraryPanel({ userId, onImport, reloadKey }) {
                   <div className="pl-book-info">
                     <h3 className="pl-book-title">{book.title}</h3>
                     {book.author && <p className="pl-book-author">{book.author}</p>}
+                    {(book.kinds || book.classifying) && <p className="lb-status" title="بحسب المصنّف، من مقاطع الكتاب كلها">{kindName(book.kinds)}{book.classifying ? `${book.kinds ? ' · ' : ''}يُصنَّف ${toArabicDigits(book.classified)}٪` : ''}</p>}
                     {statusOf(book) && <p className="lb-status">{statusOf(book)}</p>}
                     {book.problem && <p className="lb-status bad">{book.problem} <button type="button" className="lb-link" onClick={() => retry(book)}>أعد المحاولة</button></p>}
                   </div>

@@ -16,7 +16,10 @@ const mapBook = (b) => ({
   status: b.status,
   problem: b.status === 'failed' ? arabicForCode(b.error_code, 500) : '',
   passages: b.passage_count,
-  progress: b.passage_count ? Math.floor((b.passages_done / b.passage_count) * 100) : 0
+  progress: b.passage_count ? Math.floor((b.passages_done / b.passage_count) * 100) : 0,
+  /* what the classifier says of the whole book, and how far it has read */
+  kinds: b.kinds || null,
+  classified: b.passage_count ? Math.floor(((b.passages_classified || 0) / b.passage_count) * 100) : 0
 });
 
 export const BOOK_TYPES = ['txt', 'md', 'docx', 'pdf', 'epub'];
@@ -24,9 +27,12 @@ export const BOOK_TYPES = ['txt', 'md', 'docx', 'pdf', 'epub'];
 /* Still being prepared by the helper, so the screen keeps asking. */
 export const isWorking = (book) => ['queued', 'extracting', 'embedding'].includes(book.status);
 
+/* The kind of a text in a few words: its first type, then its genres. */
+export const kindName = (kinds) => (kinds?.types?.length ? [kinds.types[0].name, ...kinds.genres.filter(g => g.name !== kinds.types[0].name).slice(0, 2).map(g => g.name)].join('، ') : '');
+
 export const listBooks = async (user) => {
   const r = await helperFetch(`/library?user_id=${localUserIdFor(user)}`);
-  return r.books.map(mapBook);
+  return r.books.map(b => ({ ...mapBook(b), classifying: !!r.classifier && b.status === 'ready' && b.passages_classified < b.passage_count }));
 };
 
 export const addBook = async (user, file) => {

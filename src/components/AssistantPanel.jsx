@@ -34,6 +34,15 @@ const LEVELS = [
   { id: 'echo', label: 'صدى', says: (t) => `يُرسل: ${t} وما حوله، ومعه مقاطع شبيهة من كتبك ومشاريعك.` }
 ];
 const BEFORE = 2500, AFTER = 1200;   // letters of what is around
+/* Ways to get a book. The first four were found for this book; the others open a search for it. */
+const GET = {
+  free: (w) => `اقرأه أو نزّله مجانًا: ${w.where}`,
+  borrow: (w) => `استعره: ${w.where}`,
+  buy: (w) => `اشترِه: ${w.where}${w.price ? `، ${toArabicDigits(w.price)}` : ''}`,
+  sample: (w) => `اقرأ جزءًا منه: ${w.where}`,
+  find: () => 'ابحث عنه في المكتبات العامة',
+  shops: (w) => (w.where === 'Google' ? 'ابحث عنه في المتاجر' : 'ابحث عنه في نيل وفرات')
+};
 const MIN_LETTERS = 70;   // the classifier guesses wrongly on less
 /* A passage of someone else goes into the text as a quotation, with its source. */
 export const quote = (s, action) => {
@@ -328,7 +337,8 @@ export default function AssistantPanel({ projectId, nodeId, isText, content, pla
       case 'inspire': return <button type="button" className="as-btn" onClick={() => copy(item.text)}>{copied === item.text ? 'نُسخت' : 'انسخ'}</button>;
       default: return (
         <>
-          <a className="as-btn" href={item.url} target="_blank" rel="noopener noreferrer">افتح في {item.catalogue}</a>
+          {(item.get || []).map(w => <a key={w.url} className="as-btn" href={w.url} target="_blank" rel="noopener noreferrer">{GET[w.how]?.(w) || w.where}</a>)}
+          <a className="as-btn" href={item.url} target="_blank" rel="noopener noreferrer">صفحته في {item.catalogue}</a>
           <button type="button" className="as-btn" onClick={() => dismiss(item)}>قرأته أو لا يهمني</button>
         </>
       );
@@ -405,7 +415,7 @@ export default function AssistantPanel({ projectId, nodeId, isText, content, pla
               {item.source && <small>{item.source}</small>}
               {item.copied && <small className="as-copied">فيها عبارة منقولة بنصها من: {item.copied}</small>}
               {shown.action.id === 'books'
-                ? <><b>{item.title}</b><small>{[item.author, item.year && toArabicDigits(item.year), `مؤكد في ${item.catalogue}`].filter(Boolean).join(' · ')}</small><p>{item.why}</p></>
+                ? <><b>{item.title}</b><small>{[item.author, item.year && toArabicDigits(item.year), `وجدناه في ${(item.catalogues || [item.catalogue]).join(' و')}`].filter(Boolean).join(' · ')}</small><p>{item.why}</p></>
                 : <p>{item.text}</p>}
               <div className="as-buttons">{buttons(item)}</div>
             </article>
@@ -436,14 +446,14 @@ export default function AssistantPanel({ projectId, nodeId, isText, content, pla
   const books = (
       <section className="as-group" aria-label="كتب مقترحة">
         <h3>كتب مقترحة</h3>
-        <p className="as-says">كتب مؤكدة في الفهارس، تناسب مشروعك. يُرسل ملخص مشروعك، لا نصه.</p>
+        <p className="as-says">يقترحها المساعد بحسب نوع مشروعك وكلماته، ثم نبحث عن كل كتاب في Google Books وOpen Library. ما لا نجده لا نعرضه. يُرسل ملخص مشروعك، لا نصه.</p>
         {verb('books')}
         {shown?.action.id === 'books' || busy === 'books' ? answer : null}
       </section>
   );
   const onBrowse = (
     <Browse
-      userId={user.id} isText={isText} passage={now?.passage || ''} paragraphs={isMd ? paragraphs.map(plainLine) : paragraphs} index={now ? now.index : -1}
+      userId={user.id} isText={isText} selected={now?.selected || ''} paragraphs={isMd ? paragraphs.map(plainLine) : paragraphs} index={now ? now.index : -1}
       missing={labels.state === 'missing'} hide={isHere(now?.passage || '\n')} onOpen={onOpen} books={books}
     >
       {isText && labels.state === 'missing' && <GetClassifier onReady={onClassifierReady} />}
