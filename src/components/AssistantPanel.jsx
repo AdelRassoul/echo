@@ -164,15 +164,16 @@ export default function AssistantPanel({ projectId, nodeId, isText, content, pla
   const [wish, setWish] = useState('');       // the writer's own request; goes with any writing action
   const [whole, setWhole] = useState(false);  // the file goes with the request; chosen again for each file
   const [note, setNote] = useState('');
-  const [refs, setRefs] = useState([]);       // chosen by the writer; stay while moving between files
+  const [refs, setRefs] = useState([]);       // chosen by the writer for the next request
+  const [picking, setPicking] = useState(null);   // a request waiting for that choice
   const seq = useRef(0);
 
   const chooseLevel = (id) => { setLevel(id); updateSettings(user.id, { aiContext: id }); };
   const choosePick = (byEcho) => { setAuto(byEcho); updateSettings(user.id, { aiPick: byEcho ? 'auto' : 'mine' }); };
   const toggleRef = (r) => setRefs(list => (list.some(x => x.key === r.key) ? list.filter(x => x.key !== r.key)
-    : list.length < MAX_REFS ? [...list, { key: r.key, text: r.text, label: r.label, own: r.own }] : list));
+    : list.length < MAX_REFS ? [...list, { key: r.key, of: r.key, text: r.text, label: r.label, own: r.own }] : list));
 
-  useEffect(() => { seq.current++; setShown(null); setAim(null); setBusy(null); setError(''); setNote(''); setWhole(false); }, [nodeId]);
+  useEffect(() => { seq.current++; setShown(null); setAim(null); setBusy(null); setError(''); setNote(''); setWhole(false); setPicking(null); }, [nodeId]);
 
   useEffect(() => {
     setOwn(readOwnKey());
@@ -202,7 +203,7 @@ export default function AssistantPanel({ projectId, nodeId, isText, content, pla
     if (!now) return 'ضع المؤشر في النص';
     if (action.wish && !wish.trim()) return 'اكتب طلبك أولًا';
     if (!action.wish && !(action.on === 'place' ? now.before : now.passage)) return 'اكتب شيئًا أولًا';
-    return action.writes && !action.alone && level === 'echo' && !auto && !refs.length ? 'علّم مقطعًا أولًا' : '';
+    return '';
   };
 
   /* The same file counts too, except the words being worked on. */
@@ -231,11 +232,14 @@ export default function AssistantPanel({ projectId, nodeId, isText, content, pla
     return { insert, text, before: content.slice(Math.max(0, start - BEFORE), start).trim(), after: content.slice(end, end + AFTER).trim() };
   };
   /* Similar passages, never ones that are already in what is sent. */
+  const alreadyIn = (sent) => {
+    const all = [sent.before, sent.text, sent.after].join('\n');
+    return r => isHere(sent.text)(r) || (r.own && String(r.node_id) === String(nodeId) && all.includes(r.text.trim()));
+  };
+  const about = (action, sent) => (action.wish ? `${sent.text.slice(-600)} ${wish}` : sent.text.slice(-1200));
   const refsFor = async (action, sent) => {
     if (action.alone || level !== 'echo') return [];
-    if (!auto) return refs;
-    const all = [sent.before, sent.text, sent.after].join('\n');
-    return findReferences(user.id, (action.wish ? `${sent.text.slice(-600)} ${wish}` : sent.text.slice(-1200)), { limit: NEAREST, hide: r => isHere(sent.text)(r) || (r.own && String(r.node_id) === String(nodeId) && all.includes(r.text.trim())) });
+    return findReferences(user.id, about(action, sent), { limit: NEAREST, hide: alreadyIn(sent) });
   };
   const written = (texts, used) => texts.map(text => {
     const from = copiedFrom(text, used);
@@ -260,22 +264,24 @@ export default function AssistantPanel({ projectId, nodeId, isText, content, pla
     }
   };
 
-  const run = async (action) => {
+  /* `chosen`: the passages the writer has just picked, when they pick themselves. */
+  const run = async (action, chosen) => {
     setError(''); setCopied(''); setNote('');
     const asks = action.writes || action.sends;
     const sent = action.writes ? parts(action) : null;
     if ((sent ? sent.text : action.sends && action.on !== 'project' ? now.passage : '').length > MAX_TEXT) { setError(`النص أطول من ${toArabicDigits(MAX_TEXT)} حرف. حدّد جزءًا أقصر.`); return; }
     if (sent && !own && quota?.ready && costOf(sent) > quota.left && quota.left > 0) { setError(`يحتاج هذا الطلب إلى ${toArabicDigits(costOf(sent))} من طلباتك، وبقي ${toArabicDigits(quota.left)}. أزل «أرسل الملف كله».`); return; }
     if (asks && !canAskAi()) { setError('هذه الميزة تحتاج إلى تسجيل الدخول عبر الإنترنت.'); return; }
+    if (sent && !action.alone && level === 'echo' && !auto && !chosen) { setPicking({ action, sent }); return; }
     const me = ++seq.current;
     setBusy(action.id);
     /* The place is followed from now on, so writing while waiting does not move the answer elsewhere. */
     setShown(null); setAim(place);
     const atCursor = isCursor(place);
     try {
-      const used = sent ? await refsFor(action, sent) : [];
+      const used = chosen || (sent ? await refsFor(action, sent) : []);
       if (me !== seq.current) return;
-      if (sent && !action.alone && level === 'echo' && !used.length) setNote('لم نجد مقاطع شبيهة في كتبك ومشاريعك، فأُرسل النص وما حوله فقط.');
+      if (sent && !action.alone && level === 'echo' && !chosen && !used.length) setNote('لم نجد مقاطع شبيهة في كتبك ومشاريعك، فأُرسل النص وما حوله فقط.');
       let r;
       if (sent) {
         r = await write(action.id, { ...sent, ask: wish.trim(), refs: used }, kind);
@@ -285,6 +291,7 @@ export default function AssistantPanel({ projectId, nodeId, isText, content, pla
       if (asks && isText && items.length) {
         items = await saveResults(nodeId, action.id, action.on === 'project' ? '' : action.wish ? `${wish.trim()}${now.passage ? ` — ${now.passage}` : ''}` : action.on === 'place' ? ending(now.before, 80) : now.passage, items);
       }
+      if (chosen) setRefs([]);   // a failed request keeps them for the next try
       if (me !== seq.current) return;
       if (r.left_today !== undefined) setQuota(q => (q ? { ...q, left: r.left_today } : q));
       if (own) setOwn({ ...own });
@@ -380,9 +387,9 @@ export default function AssistantPanel({ projectId, nodeId, isText, content, pla
           <>
             <div className="seg small" role="group" aria-label="من يختار المقاطع">
               <button type="button" className={auto ? 'on' : ''} aria-pressed={auto} onClick={() => choosePick(true)}>أقرب {toArabicDigits(NEAREST)} تلقائيًا</button>
-              <button type="button" className={auto ? '' : 'on'} aria-pressed={!auto} onClick={() => choosePick(false)}>أختار بنفسي{refs.length ? ` (${toArabicDigits(refs.length)})` : ''}</button>
+              <button type="button" className={auto ? '' : 'on'} aria-pressed={!auto} onClick={() => choosePick(false)}>أختار بنفسي</button>
             </div>
-            {!auto && <References userId={user.id} projectId={projectId} refs={refs} onToggle={toggleRef} onClear={() => setRefs([])} text={now?.passage || ''} hide={isHere(now?.passage || '\n')} />}
+            {!auto && <p className="as-says">بعد أن تضغط أحد الأزرار، وقبل الإرسال، نعرض لك المقاطع لتظلّل منها ما تريد.{refs.length > 0 && ` اخترت ${toArabicDigits(refs.length)} حتى الآن.`}</p>}
           </>
         )}
         <form className="as-wish" onSubmit={send}>
@@ -407,6 +414,13 @@ export default function AssistantPanel({ projectId, nodeId, isText, content, pla
         <div className="as-actions">{['library', 'web', 'books'].map(verb)}</div>
       </section>
 
+      {picking && (
+        <References
+          userId={user.id} projectId={projectId} action={picking.action} refs={refs} setRefs={setRefs}
+          text={about(picking.action, picking.sent)} hide={alreadyIn(picking.sent)}
+          onClose={() => setPicking(null)} onSend={() => { setPicking(null); run(picking.action, refs); }}
+        />
+      )}
       <Quota quota={quota} own={own} />
       {note && <p className="as-says" role="status">{note}</p>}
       {error && <div className="lb-error" role="alert">{error}</div>}
