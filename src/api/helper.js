@@ -4,6 +4,7 @@
    Every helper request carries targetAddressSpace:'loopback'.
    ============================================================ */
 
+import { OtherTab, isPhone, phoneFetch } from '../phone/client';
 import { readSession, writeSession } from './session';
 
 const HELPER_BASE = 'http://127.0.0.1:8731';
@@ -48,6 +49,7 @@ const ARABIC = {
   helper_not_ready: 'المساعد يعمل لكنه لم يؤكد الجاهزية.',
   helper_bad_response: 'وصل رد غير مفهوم من المساعد المحلي.',
   helper_no_cloud_id: 'لم يصل معرّف الحساب الرقمي من الخادم.',
+  helper_other_tab: 'صدى مفتوح في تبويب آخر. أغلقه لتتابع هنا.',
   helper_not_linked: 'لم يُربط الحساب بالمساعد المحلي بعد. اضغط «الاتصال بالمساعد» ثم سجّل الدخول مجددًا.'
 };
 
@@ -100,6 +102,15 @@ const accountHeader = () => {
 
 /* One transport for JSON, multipart and binary. */
 async function send(path, { method = 'GET', headers, body, timeoutMs = TIMEOUT_MS } = {}) {
+  if (isPhone) {
+    try { return await phoneFetch(path, { method, headers: { ...accountHeader(), ...headers }, body }); }
+    catch (err) {
+      const code = err instanceof OtherTab ? 'helper_other_tab' : 'helper_network';
+      const wrapped = new HelperError(arabicForCode(code), { code, raw: err });
+      publish({ status: 'down', health: null, error: wrapped, checkedAt: Date.now() });
+      throw wrapped;
+    }
+  }
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), timeoutMs);
   try {

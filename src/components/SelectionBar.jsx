@@ -66,7 +66,8 @@ export default function useSelectionBar(textarea, content, fileId, onHost, handl
       const top = v.top - w.top + GAP, bottom = v.bottom - w.top - el.offsetHeight - GAP;
       const over = open.first.top - open.line - el.offsetHeight - GAP, under = open.last.top + GAP;
       /* Never over the title or the Markdown buttons above the text. */
-      const y = over >= Math.max(top, 0) && over <= bottom ? over : under <= bottom && under >= top ? under : Math.max(top, 0, Math.min(bottom, over));
+      const touch = window.matchMedia('(pointer: coarse)').matches;   // the phone's own menu stands above a selection
+      const y = touch && under <= bottom && under >= top ? under + 26 : over >= Math.max(top, 0) && over <= bottom ? over : under <= bottom && under >= top ? under : Math.max(top, 0, Math.min(bottom, over));
       el.style.top = `${y}px`;
       el.style.left = `${Math.max(0, Math.min(open.first.left - el.offsetWidth + 24, wrap.clientWidth - el.offsetWidth))}px`;
     };

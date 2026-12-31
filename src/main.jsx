@@ -8,6 +8,7 @@ import { wakeServer } from './api/client';
 import App from './App';
 import './styles/global.css';
 import './styles/shell-fix.css';
+import './styles/phone.css';
 
 initTheme();
 wakeServer();

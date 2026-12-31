@@ -1,21 +1,15 @@
-const LinkPreview = ({ node }) => {
-  const url = node.url || '';
+import '../styles/library.css';
+
+export default function LinkPreview({ node }) {
+  const url = /^https?:\/\//i.test(node.url || '') ? node.url : node.url ? `https://${node.url}` : '';
   return (
-    <div style={{ flex: 1, display: 'flex', flexDirection: 'column', padding: '16px', gap: '12px', overflow: 'hidden' }}>
-      <div className="card" style={{ padding: '12px', display: 'flex', alignItems: 'center', gap: '12px' }}>
-        <span style={{ fontSize: '22px' }}>🔗</span>
-        <div style={{ flex: 1, overflow: 'hidden' }}>
-          <div style={{ fontWeight: 'bold' }}>{node.name}</div>
-          <div dir="ltr" style={{ fontSize: '13px', color: 'var(--text-muted)', overflow: 'hidden', textOverflow: 'ellipsis' }}>{url}</div>
-        </div>
-        <button className="btn-secondary" onClick={() => window.open(url, '_blank', 'noopener')}>فتح في تبويب جديد</button>
+    <div className="lk">
+      <div className="lk-head">
+        <div><b>{node.name}</b><small dir="ltr">{url}</small></div>
+        <a className="as-btn" href={url} target="_blank" rel="noopener noreferrer">افتحه في تبويب جديد</a>
       </div>
-      <iframe title={node.name} src={url} style={{ flex: 1, width: '100%', border: '1px solid var(--border)', borderRadius: '10px', background: 'white' }} />
-      <p style={{ fontSize: '13px', color: 'var(--text-muted)', textAlign: 'center' }}>
-        بعض المواقع تمنع العرض داخل التطبيق — استخدم زر «فتح في تبويب جديد»
-      </p>
+      <iframe title={node.name} src={url} sandbox="allow-scripts allow-same-origin allow-popups allow-forms" />
+      <p>تمنع بعض المواقع عرضها هنا. افتح الرابط في تبويب جديد.</p>
     </div>
   );
-};
-
-export default LinkPreview;
+}

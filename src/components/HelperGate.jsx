@@ -2,6 +2,7 @@ import { useEffect, useSyncExternalStore } from 'react';
 import { checkHelper, getHelperState, helperSeenBefore, subscribeHelper, PERMISSION_HINT } from '../api/helper';
 import { getUpdateState, isUpdating, startUpdate, subscribeUpdate } from '../api/update';
 import { toArabicDigits } from '../utils';
+import { getProgress, isPhone, subscribeProgress } from '../phone/client';
 import '../styles/helper.css';
 
 export const useHelper = () => useSyncExternalStore(subscribeHelper, getHelperState, getHelperState);
@@ -9,7 +10,7 @@ export const useHelper = () => useSyncExternalStore(subscribeHelper, getHelperSt
 const START = 'echo-helper://start';   // the installer teaches the system this address
 const RELEASE = 'https://github.com/AdelRassoul/echo-helper/releases/latest/download/';
 const agent = navigator.userAgent;
-const SYSTEM = /Windows/.test(agent) ? 'windows' : /Android|iPhone|iPad/.test(agent) || (/Macintosh/.test(agent) && navigator.maxTouchPoints > 1) ? 'phone' : /Macintosh/.test(agent) ? 'mac' : /Linux/.test(agent) ? 'linux' : 'other';
+const SYSTEM = /Windows/.test(agent) ? 'windows' : isPhone ? 'phone' : /Macintosh/.test(agent) ? 'mac' : /Linux/.test(agent) ? 'linux' : 'other';
 /* Safari does not let a site speak to a program on the same computer. */
 const inSafari = SYSTEM === 'mac' && /Safari/.test(agent) && !/Chrome|Chromium|Edg|Firefox/.test(agent);
 const DOWNLOADS = {
@@ -53,7 +54,7 @@ const progress = (u) => {
 /* Connects by itself, and keeps trying quietly while the helper is away: the screen
    comes back the moment it is installed or started. */
 export default function HelperGate({ children, writing = false }) {
-  const { status, outdated, health } = useHelper();
+  const { status, outdated, health, error } = useHelper();
   const update = useUpdate();
   const updating = isUpdating(update);
 
@@ -66,6 +67,19 @@ export default function HelperGate({ children, writing = false }) {
 
   /* Someone in the middle of a sentence keeps their page: what they type waits, and is
      saved when the helper is back. */
+  const step = useSyncExternalStore(subscribeProgress, getProgress, getProgress);
+  if (isPhone && status !== 'ok' && !writing) {
+    return (
+      <div className="helper-gate" role="status">
+        <div className="helper-card">
+          <h2 className="helper-title">{status === 'down' ? 'لم يفتح صدى' : 'نجهّز صدى على هاتفك'}</h2>
+          <p className="helper-line">{status === 'down' ? (error?.code === 'helper_other_tab' ? error.message : 'تحقق من الاتصال ثم أعد المحاولة. كتابتك محفوظة على هذا الهاتف.')
+            : step >= 2 ? 'نفتح كتابتك…' : 'ينزّل المتصفح صدى مرة واحدة (٢٢ م.ب)، ثم يفتح بسرعة، ودون إنترنت أيضًا.'}</p>
+          {status === 'down' && <button type="button" className="helper-retry" onClick={() => { checkHelper(); }}>أعد المحاولة</button>}
+        </div>
+      </div>
+    );
+  }
   const away = status === 'down' && writing;
   if (away || (status !== 'down' && status !== 'denied')) {
     return (
@@ -116,7 +130,7 @@ export default function HelperGate({ children, writing = false }) {
         ) : !canInstall ? (
           <>
             <h2 className="helper-title">صدى يحتاج إلى المساعد</h2>
-            <p className="helper-line">المساعد برنامج صغير يحفظ كتابتك ومكتبتك على جهازك. وهو متاح على ويندوز وماك ولينكس، لا على الهاتف بعد.</p>
+            <p className="helper-line">المساعد برنامج صغير يحفظ كتابتك ومكتبتك على جهازك. وهو متاح على ويندوز وماك ولينكس.</p>
           </>
         ) : seen ? (
           <>

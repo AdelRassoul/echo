@@ -2,10 +2,12 @@
    opens with no internet: the writing was always on this computer, now the page is too.
    With internet the newest page is always used; the kept one is only the fallback. */
 import { createHash } from 'node:crypto';
-import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 
-const worker = (version, files, fonts) => `const SITE = 'echo-site-${version}', FONTS = 'echo-fonts-1';
+const PYTHON = ['pyodide.mjs', 'pyodide.asm.mjs', 'pyodide.asm.wasm', 'python_stdlib.zip', 'pyodide-lock.json'];
+
+const worker = (version, files, fonts, phone) => `const SITE = 'echo-site-${version}', FONTS = 'echo-fonts-1', PHONE = 'echo-phone-${phone}';
 const FILES = ${JSON.stringify(files)};
 const SHEETS = ${JSON.stringify(fonts)};
 
@@ -28,7 +30,7 @@ self.addEventListener('install', e => {
   e.waitUntil(caches.open(SITE).then(c => c.addAll(FILES)).then(() => { keepFonts(); return self.skipWaiting(); }));
 });
 self.addEventListener('activate', e => {
-  e.waitUntil(caches.keys().then(all => Promise.all(all.filter(n => n.startsWith('echo-') && n !== SITE && n !== FONTS).map(n => caches.delete(n)))).then(() => self.clients.claim()));
+  e.waitUntil(caches.keys().then(all => Promise.all(all.filter(n => n.startsWith('echo-') && n !== SITE && n !== FONTS && n !== PHONE).map(n => caches.delete(n)))).then(() => self.clients.claim()));
 });
 
 /* The page itself: the newest one, or the kept one when there is no answer in four seconds. */
@@ -52,6 +54,11 @@ self.addEventListener('fetch', e => {
   if (url.origin !== location.origin || url.pathname.startsWith('/EchoSetup')) return;   // the helper and the server are never kept
   if (request.mode === 'navigate') { e.respondWith(page(request)); return; }
   if (request.cache === 'no-store') return;   // SiteUpdate asking what is published
+  /* The helper for phones is large, so it is kept the first time a phone uses it, not on every computer. */
+  if (url.pathname.startsWith('/phone/')) {
+    e.respondWith(caches.open(PHONE).then(async c => await c.match(url.pathname, { ignoreVary: true }) || fetch(request).then(r => { if (r.ok) c.put(url.pathname, r.clone()); return r; })));
+    return;
+  }
   if (FILES.includes(url.pathname)) e.respondWith(caches.open(SITE).then(async c => await c.match(url.pathname, { ignoreVary: true }) || fetch(request)));
 });
 `;
@@ -65,13 +72,17 @@ export default function offline() {
     apply: 'build',
     configResolved(config) { out = config.build.outDir; },
     closeBundle() {
-      const files = every(out).filter(f => !/sw\.js$|\.map$|EchoSetup/.test(f));
+      mkdirSync(join(out, 'phone/py'), { recursive: true });
+      PYTHON.forEach(f => cpSync(join('node_modules/pyodide', f), join(out, 'phone/py', f)));
+      const phone = createHash('sha256');
+      every(join(out, 'phone')).sort().forEach(f => phone.update(f).update(readFileSync(f)));
+      const files = every(out).filter(f => !/sw\.js$|\.map$|EchoSetup|[\\/]phone[\\/]/.test(f));
       const text = files.filter(f => /\.(css|html)$/.test(f)).map(f => readFileSync(f, 'utf8')).join('\n').replaceAll('&amp;', '&');
       const fonts = [...new Set(text.match(/https:\/\/fonts\.googleapis\.com\/css2\?[^"')\s]+/g) || [])];
       const hash = createHash('sha256');
       files.sort().forEach(f => hash.update(f).update(readFileSync(f)));
       const paths = files.map(f => `/${relative(out, f).replaceAll('\\', '/')}`).filter(p => p !== '/index.html');
-      writeFileSync(join(out, 'sw.js'), worker(hash.digest('hex').slice(0, 12), ['/', ...paths], fonts));
+      writeFileSync(join(out, 'sw.js'), worker(hash.digest('hex').slice(0, 12), ['/', ...paths], fonts, phone.digest('hex').slice(0, 12)));
     }
   };
 }

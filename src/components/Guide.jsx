@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useState } from 'react';
 import { getSettings, updateSettings } from '../api/local';
 import { toArabicDigits } from '../utils';
+import { isPhone } from '../phone/client';
 import '../styles/guide.css';
 
 const AGAIN = 'echo-guides-again';
@@ -11,21 +12,21 @@ const GUIDES = {
   projects: [
     { at: '.pl-new-project-btn', title: 'ابدأ بمشروع', text: 'مشروع لكل عمل: رواية أو ديوان أو مقالات. ملفاته كلها داخله، وتُحفظ على جهازك.' },
     { at: '.pl-nav-item:nth-child(2)', title: 'مكتبتك', text: 'أضف كتبك هنا. يقترح صدى كلمات منها وأنت تكتب، ويجد فيها ما يشبه نصك.' },
-    { at: '.pl-logout-btn', title: 'الإعدادات', text: 'خط الكتابة، والتدقيق الإملائي، ومفتاح الذكاء، والنسخ الاحتياطي المشفّر.' }
+    { at: '.pl-logout-btn[title]', title: 'الإعدادات', text: 'خط الكتابة، والتدقيق الإملائي، ومفتاح الذكاء، والنسخ الاحتياطي المشفّر.' }
   ],
   library: [
-    { at: '.pl-strip-content', title: 'أضف كتبك', text: 'اسحب ملفات PDF أو Word أو EPUB إلى هنا. تُقرأ على جهازك ولا تُرفع.' },
+    { at: '.pl-strip-content', title: 'أضف كتبك', text: isPhone ? 'اضغط «تصفّح» واختر ملف PDF أو Word أو EPUB. يُحفظ على هاتفك.' : 'اسحب ملفات PDF أو Word أو EPUB إلى هنا. تُقرأ على جهازك ولا تُرفع.' },
     { at: '.lb-search', title: 'ابحث بالفكرة', text: 'اكتب فكرة أو جملة ثم Enter، فتجد المقاطع القريبة منها في كتبك وكتاباتك، ولو بكلمات أخرى.' }
   ],
   workspace: [
-    { at: '.side-start .side-link', title: 'أنشئ ملفًا', text: 'اضغط «+ جديد»، واختر ملفًا نصيًا، وابدأ الكتابة. يُحفظ ما تكتبه وحده.' }
+    { at: '.side-start .side-link, .ws-phonebar button:nth-child(1)', title: 'أنشئ ملفًا', text: (isPhone ? 'افتح الملفات ثم اضغط' : 'اضغط') + ' «+ جديد»، واختر ملفًا نصيًا، وابدأ الكتابة. يُحفظ ما تكتبه وحده.' }
   ],
   editor: [
-    { at: '.editor-input', title: 'حدّد نصًا ليساعدك المساعد', text: 'يظهر معه شريط: صياغة بديلة، أطِل، لخّص، أو اكتب طلبك. ومن دون تحديد: Ctrl+Space.' },
-    { at: '.ws-suggest', title: 'كلمات وأنت تكتب', text: 'تنقّل بالسهمين واختر بمفتاح Tab. والكلمة التي تحتها خط متموج: اضغطها لترى تصحيحها.' },
-    { at: '.side-tabs button:nth-child(1)', title: 'كم يرى المساعد؟', text: '«عام» يرى نصك وحده، و«عادي» ما حوله، و«صدى» يضيف مقاطع من كتبك ومشاريعك. وتحتها نتائجك محفوظة.' },
-    { at: '.side-tabs button:nth-child(2)', title: 'تصفّح', text: 'نوع فقرتك بحسب المصنّف، وما يشبه النص الذي تحدده، وكتب مقترحة لمشروعك.' },
-    { at: '.side-tabs button:nth-child(3)', title: 'اللقطات', text: 'نسخ من ملفك تعود إليها متى شئت. تُحفظ واحدة قبل كل إضافة من المساعد.' }
+    { at: '.editor-input', title: 'حدّد نصًا ليساعدك المساعد', text: 'يظهر معه شريط: صياغة بديلة، أطِل، لخّص، أو اكتب طلبك. ومن دون تحديد: ' + (isPhone ? '«ساعدني» في الأسفل.' : 'Ctrl+Space.') },
+    { at: '.ws-suggest', title: 'كلمات وأنت تكتب', text: '' + (isPhone ? 'اضغط الكلمة التي تريدها.' : 'تنقّل بالسهمين واختر بمفتاح Tab.') + ' والكلمة التي تحتها خط متموج: اضغطها لترى تصحيحها.' },
+    { at: '.side-tabs button:nth-child(1), .ws-phonebar button:nth-child(3)', title: 'كم يرى المساعد؟', text: '«عام» يرى نصك وحده، و«عادي» ما حوله، و«صدى» يضيف مقاطع من كتبك ومشاريعك. وتحتها نتائجك محفوظة.' },
+    { at: '.side-tabs button:nth-child(2), .ws-phonebar button:nth-child(4)', title: 'تصفّح', text: 'نوع فقرتك بحسب المصنّف، وما يشبه النص الذي تحدده، وكتب مقترحة لمشروعك.' },
+    { at: '.side-tabs button:nth-child(3), .ws-phonebar button:nth-child(5)', title: 'اللقطات', text: 'نسخ من ملفك تعود إليها متى شئت. تُحفظ واحدة قبل كل إضافة من المساعد.' }
   ]
 };
 

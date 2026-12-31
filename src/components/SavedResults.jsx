@@ -3,6 +3,7 @@ import { RESULTS_CHANGED, RESULT_LABELS, forgetKept, listKept, markUsed } from '
 import { isCursor } from '../insert';
 import { getRelativeTime, toArabicDigits } from '../utils';
 import { quote, short } from './AssistantPanel';
+import { isPhone } from '../phone/client';
 
 /* Every answer the assistant gave for this file, like its snapshots. Opening one costs nothing.
    The text may have changed since, so an old answer is put at the cursor and replaces nothing. */
@@ -46,7 +47,7 @@ export default function SavedResults({ nodeId, isText, place, onApply, onPreview
       {error && <div className="lb-error" role="alert">{error}</div>}
       {!isText ? <p className="snap-empty">افتح ملفًا نصيًا لعرض نتائجه</p>
         : !list ? !error && <div className="snap-loading"><span className="loading-spinner" /></div>
-        : list.length === 0 ? <p className="snap-empty">لا نتائج بعد. حدّد نصًا في الصفحة ليظهر شريط المساعد، أو اضغط Ctrl+Space عند المؤشر. كل ما يكتبه المساعد لهذا الملف يُحفظ هنا تلقائيًا، فلا يضيع طلب من حصتك.</p>
+        : list.length === 0 ? <p className="snap-empty">{`لا نتائج بعد. حدّد نصًا في الصفحة ليظهر شريط المساعد، ${isPhone ? 'أو اضغط «ساعدني» في الأسفل' : 'أو اضغط Ctrl+Space عند المؤشر'}. كل ما يكتبه المساعد لهذا الملف يُحفظ هنا تلقائيًا، فلا يضيع طلب من حصتك.`}</p>
         : others.map(b => {
           const on = open === b.id;
           return (

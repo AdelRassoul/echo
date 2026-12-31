@@ -510,3 +510,9 @@
 .ws-page .as-card.br-echo b{font-size:12.5px;font-weight:500;text-decoration:underline;text-underline-offset:4px}
 .ws-page .lb-dialog:focus-visible{outline:none}
 .ws-page .br-match{display:block;font-size:12px;line-height:1.7;color:var(--muted)}
+.ws-page .lk{flex:1;min-height:0;display:flex;flex-direction:column;gap:12px;padding:16px}
+.ws-page .lk-head{display:flex;align-items:center;gap:12px}
+.ws-page .lk-head>div{flex:1;min-width:0}
+.ws-page .lk-head small{display:block;font-size:13px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ws-page .lk iframe{flex:1;width:100%;border:1px solid var(--fb);border-radius:14px;background:#fff}
+.ws-page .lk p{margin:0;font-size:13px;color:var(--muted)}

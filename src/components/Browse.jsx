@@ -3,6 +3,7 @@ import { findReferences } from '../api/library';
 import { readKind } from '../api/writing';
 import { toArabicDigits } from '../utils';
 import Match from './Match';
+import { isPhone } from '../phone/client';
 
 const CERTAINTY = { confident: 'واثق', likely: 'محتمل', uncertain: 'غير مؤكد' };
 const REST = 900;   // the writer has stopped at this paragraph
@@ -45,7 +46,7 @@ function Kind({ paragraphs, index, missing }) {
           <>
             <Bars rows={seen.types} />
             {seen.genres.length > 0 && <><h4>أجواؤها</h4><Bars rows={seen.genres} /></>}
-            <p className="as-says">يقرؤها المصنّف على جهازك. وحين يثق بالنوع، يكتب المساعد بما يوافقه.</p>
+            <p className="as-says">{isPhone ? 'يقرؤها مصنّف صدى على الخادم ولا تُحفظ هناك.' : 'يقرؤها المصنّف على جهازك.'} وحين يثق بالنوع، يكتب المساعد بما يوافقه.</p>
           </>
         )}
     </section>

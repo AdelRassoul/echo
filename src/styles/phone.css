@@ -1,0 +1,71 @@
+/* Phones only. Nothing here applies above 700px, so the desktop layout is untouched. */
+.ws-phonebar { display: none; }
+.seg button:disabled { opacity: .45; cursor: not-allowed; }
+.ws-page .as-private { margin: 4px 8px; font-size: 14px; line-height: 2; }
+
+@media (max-width: 700px) {
+  html { -webkit-text-size-adjust: 100%; }
+  html body .ws-page, html body .pl-room { height: 100dvh; min-height: 0; overflow: hidden; }
+
+  /* the bar at the top: only what is needed while writing */
+  html body .bar { padding: 10px 14px; gap: 10px; }
+  html body .bar .helper-btn { display: none; }
+  html body .ws-page .bar .ctl { gap: 12px; min-width: 0; }
+  html body .ws-page .bar .ctl:first-child > .st:not(.save-state), html body .ws-page .bar .st-btn, html body .ws-page .usr-name, html body .ws-page .bar .tool-caret { display: none; }
+  html body .ws-page .bar .seg { display: none; }   /* on the projects screen */
+  html body .ws-page .bar-project { max-width: 38vw; }
+
+  /* projects and library: the side list becomes a bar at the bottom */
+  html body .pl-room .pl-layout { flex-direction: column-reverse; min-height: 0; }
+  html body .pl-room .pl-sidebar { display: flex; flex-direction: row; align-items: center; width: auto; gap: 4px; padding: 6px 10px calc(6px + env(safe-area-inset-bottom)); border-inline-end: 0; border-top: 1px solid var(--border-divider); }
+  html body .pl-room .pl-brand, html body .pl-room .pl-user-info { display: none; }
+  html body .pl-room .pl-nav { flex: 1; flex-direction: row; }
+  html body .pl-room .pl-nav-item { justify-content: center; min-height: 44px; font-size: 14px; }
+  html body .pl-room .pl-footer { margin: 0; padding: 0; border: 0; gap: 2px; }
+  html body .pl-room .pl-logout-btn { width: 44px; height: 44px; }
+  html body .pl-room .pl-main { padding: 14px 16px 28px; min-height: 0; }
+  html body .pl-room .pl-page-title { font-size: 30px; margin-bottom: 14px; }
+  html body .pl-room .pl-hero-container { margin-bottom: 20px; }
+  html body .pl-room .pl-hero-bg { min-height: 0; height: auto; padding: 22px 18px 58px; }
+  html body .pl-room .pl-hero-line { font-size: 24px; line-height: 1.6; white-space: normal; padding: 0; margin: 0; transform: none; }
+  html body .pl-room .pl-hero-line.l3 { display: none; }
+  html body .pl-room .lb-actions { display: flex; }
+  html body .pl-room .lb-actions .pl-new-project-btn { flex: 1; width: auto; }
+  html body .pl-room .pl-grid { grid-template-columns: 1fr; }
+  html body .pl-room .pl-card-del, html body .pl-room .pl-card-ren, html body .pl-room .pl-card-exp { opacity: 1; }
+
+  /* the project: one thing at a time */
+  html body .ws-page .ws-body { position: relative; }
+  html body .ws-page .side.closed { display: none; }
+  html body .ws-page .side:not(.closed) { position: absolute; inset: 0; z-index: 20; width: auto; border: 0; background: var(--bg); }
+  html body .ws-page .side-inner { padding: 14px 16px 24px; }
+  html body .ws-page .side-end .side-tabs { display: none; }
+  html body .ws-page .side-end > .side-inner > .side-head:first-child { justify-content: flex-end; height: 0; min-height: 0; overflow: visible; }
+  html body .ws-page .side-collapse { display: none; }
+  html body .ws-phonebar { display: flex; flex: none; gap: 2px; padding: 5px 8px calc(5px + env(safe-area-inset-bottom)); border-top: 1px solid var(--pb); background: var(--bg); }
+  html body .ws-page .ws-phonebar button { flex: 1; min-height: 44px; border-radius: 10px; font-size: 13.5px; color: var(--muted); text-align: center; }
+  html body .ws-page .ws-phonebar button.on { background: var(--soft); color: var(--text); }
+  html body .ws-page .ws-phonebar button:disabled { opacity: .4; }
+  html body .ws-page .sheet-foot { padding: 7px 14px; font-size: 12px; }
+  html body .ws-page .sheet-foot > span:first-child:not(:last-child) { display: none; }
+  html body .ws-page .doc { padding: 16px 18px 72px; }
+  html body .ws-page .doc h2 { font-size: 28px; }
+  html body .ws-page .doc > .hrow { gap: 8px 12px; }
+  html body .ws-page .doc > .hrow h2 { flex-basis: 100%; }
+  html body .ws-page .page { max-width: none; padding-inline: 0; }
+  html body .ws-page .as-bar { width: 100%; padding: 6px; }
+  html body .ws-page .as-action { padding: 9px 12px; }
+  html body .ws-page .as-beside, html body .ws-page .ws-keys { display: none; }
+  html body .ws-page .ws-words button { padding-block: 6px; }
+  /* a phone zooms into smaller fields by itself */
+  html body :is(input, select, textarea):not(.editor-input) { font-size: 16px; }
+  html body .ws-page .as-refs form { grid-template-columns: 1fr; }
+  html body .ws-page .ws-shortcut { display: none; }
+
+  /* windows fill the screen */
+  html body .lb-scrim { padding: 0; align-items: flex-end; }
+  html body .lb-dialog, html body .lb-dialog.wide { width: 100%; height: auto; max-height: 94dvh; border-radius: 18px 18px 0 0; }
+  html body .lb-dialog.wide { height: 94dvh; }
+  html body .lb-dfoot { padding-bottom: calc(14px + env(safe-area-inset-bottom)); flex-wrap: wrap; }
+  html body .bk-row { flex-wrap: wrap; }
+}

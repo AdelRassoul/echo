@@ -36,6 +36,8 @@ const readPanes = () => {
   }
 };
 
+const narrow = () => window.matchMedia('(max-width: 700px)').matches;   // see phone.css
+
 const ChevLeft = () => (
   <svg width="13" height="13" viewBox="0 0 12 12" fill="none" aria-hidden="true">
     <path d="M7.5 2.5 L4 6 L7.5 9.5" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
@@ -142,7 +144,7 @@ export default function Workspace() {
     });
   };
 
-  const showSide = (tab) => { setPane('snap', true); setPane('tab', tab); };
+  const showSide = (tab) => { setPane('snap', true); setPane('tab', tab); if (narrow()) setPane('tree', false); };
 
   /* To a passage: here, in another project, or in a book of the library. */
   const goTo = async (r) => {
@@ -227,6 +229,7 @@ export default function Workspace() {
 
   const openNode = async (n) => {
     setShowAnalysis(false);
+    if (narrow()) { setPane('tree', false); setPane('snap', false); }
     if (!tabIds.includes(n.id)) {
       setTabIds(prev => (prev.includes(n.id) ? prev : [...prev, n.id]));
       openTab(projectId, n.id).catch(() => {});
@@ -446,6 +449,7 @@ export default function Workspace() {
     }
     if (id !== activeRef.current || cache.current.get(id) !== before) { setError('تغيّر النص قبل الإضافة، فلم نضف شيئًا. أعد المحاولة.'); return; }
 
+    if (narrow()) setPane('snap', false);   // back to the text, to see it
     queueSave(id, next.text);
     setSelection({ start: next.end, end: next.end });
     setAdded({ start: next.start, end: next.end });
@@ -644,6 +648,15 @@ export default function Workspace() {
         onOpen={goTo}
         isMd={node?.type === 'md'}
       />
+
+      {/* On a phone the columns are whole screens, opened from here. */}
+      <nav className="ws-phonebar" aria-label="أقسام المشروع">
+        <button type="button" className={panes.tree ? 'on' : ''} onClick={() => { setPane('snap', false); setPane('tree', !panes.tree); }}>الملفات</button>
+        <button type="button" disabled={!isText} onClick={() => { setPane('snap', false); setPane('tree', false); setTimeout(() => barRef.current?.open(), 60); }}>ساعدني</button>
+        {[['assistant', 'المساعد'], ['browse', 'تصفّح'], ['snapshots', 'اللقطات']].map(([id, label]) => (
+          <button type="button" key={id} className={panes.snap && !panes.tree && panes.tab === id ? 'on' : ''} onClick={() => { setPane('tree', false); if (panes.snap && panes.tab === id) setPane('snap', false); else showSide(id); }}>{label}</button>
+        ))}
+      </nav>
 
       {dialogParent !== undefined && (
         <NewFileDialog

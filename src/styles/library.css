@@ -137,3 +137,13 @@
 .key-acts { display: flex; align-items: center; justify-content: flex-end; gap: 10px; }
 .key-acts a { margin-inline-end: auto; font-size: 13px; color: var(--text-muted); }
 .key-note { margin: 0; font-size: 13px; line-height: 1.8; color: var(--text-muted); }
+
+/* --- new file --- */
+.nf-form { display: flex; flex-direction: column; gap: 16px; }
+.nf-types { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.nf-types .lb-btn { justify-content: center; text-align: center; }
+.nf-types .lb-btn[aria-pressed="true"] { background: var(--bg-active-nav); border-color: var(--text-primary); font-weight: 600; }
+.nf-field { display: flex; flex-direction: column; gap: 6px; font-size: 14px; color: var(--text-muted); }
+.nf-field input { width: 100%; box-sizing: border-box; font: inherit; font-size: 16px; color: var(--text-primary); background: var(--bg-field); border: 1px solid var(--border-field); border-radius: 11px; padding: 10px 14px; outline: 0; }
+.nf-field input:focus { border-color: var(--text-muted); }
+@media (max-width: 700px) { .nf-types { grid-template-columns: repeat(2, 1fr); } }

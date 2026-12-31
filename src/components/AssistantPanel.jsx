@@ -5,6 +5,8 @@ import { findReferences } from '../api/library';
 import References from './References';
 import SavedResults from './SavedResults';
 import Browse from './Browse';
+import ModeSwitch from './ModeSwitch';
+import { usePrivate } from '../api/mode';
 import { downloadClassifier, getClassifier, getProjectAnalysis } from '../api/writing';
 import {
   MAX_TEXT, MOST_AROUND, SERVICES, canAskAi, costOf, copiedFrom, getKeyLeft, getQuota, markUsed, ownUsedToday, readOwnKey, saveResults, suggestBooks, webSnippets, write
@@ -170,6 +172,7 @@ export default function AssistantPanel({ projectId, nodeId, isText, content, pla
   const [picking, setPicking] = useState(null);   // a request waiting for that choice
   const [where, setWhere] = useState('assistant');   // the tab the last answer belongs to
   const seq = useRef(0);
+  const closed = usePrivate();   // full privacy: nothing is asked of any server
 
   const chooseLevel = (id) => { setLevel(id); updateSettings(user.id, { aiContext: id }); };
   const choosePick = (byEcho) => { setAuto(byEcho); updateSettings(user.id, { aiPick: byEcho ? 'auto' : 'mine' }); };
@@ -267,6 +270,7 @@ export default function AssistantPanel({ projectId, nodeId, isText, content, pla
     const at = action.writes ? 'assistant' : 'browse';
     setWhere(at); onAsked(at);
     const asks = action.writes || action.sends;
+    if (asks && closed) return;
     const sent = action.writes ? parts(action) : null;
     if ((sent ? sent.text : action.sends && action.on !== 'project' ? now.passage : '').length > MAX_TEXT) { setError(`النص أطول من ${toArabicDigits(MAX_TEXT)} حرف. حدّد جزءًا أقصر.`); return; }
     if (sent && !own && quota?.ready && costOf(sent) > quota.left && quota.left > 0) { setError(`يحتاج هذا الطلب إلى ${toArabicDigits(costOf(sent))} من طلباتك، وبقي ${toArabicDigits(quota.left)}. أزل «أرسل الملف كله».`); return; }
@@ -364,7 +368,9 @@ export default function AssistantPanel({ projectId, nodeId, isText, content, pla
   const send = (e) => { e.preventDefault(); if (!why(custom) && !busy) run(custom); };
 
   /* On the text: what can be done here. */
-  const onText = (
+  const onText = closed ? (
+    <p className="as-private">أنت في الخصوصية الكاملة، والمساعد يحتاج إلى الإنترنت. <button type="button" className="as-btn" onClick={() => onAsked('assistant')}>غيّر طريقة العمل</button></p>
+  ) : (
     <>
       <div className="as-verbs">{(now?.selected ? ['rephrase', 'longer', 'summary', 'continue', 'inspire'] : ['continue', 'inspire']).map(verb)}</div>
       <form className="as-wish" onSubmit={send}>
@@ -391,7 +397,7 @@ export default function AssistantPanel({ projectId, nodeId, isText, content, pla
             <button type="button" className={auto ? '' : 'on'} aria-pressed={!auto} onClick={() => choosePick(false)}>أختارها قبل الإرسال</button>
           </span>
         )}
-        {kind && <small title="عرفه المصنّف على جهازك، ويوافقه المساعد حين يكتب">النوع: {kind}</small>}
+        {kind && <small title="عرفه المصنّف، ويوافقه المساعد حين يكتب">النوع: {kind}</small>}
         {asking && <small>يُرسل طلبك مع أي زر</small>}
       </div>
     </>
@@ -429,6 +435,8 @@ export default function AssistantPanel({ projectId, nodeId, isText, content, pla
   /* On the side: the mode, what is left, and the latest results. */
   const onSide = (
     <div className="as-panel">
+      <ModeSwitch />
+      {!closed && <>
       <section className="as-group" aria-label="الوضع">
         <h3>كم يرى المساعد؟</h3>
         <div className="seg" role="group" aria-label="كم يرى المساعد">
@@ -437,6 +445,7 @@ export default function AssistantPanel({ projectId, nodeId, isText, content, pla
         <p className="as-says">{mode.says(what)}</p>
       </section>
       <Quota quota={quota} own={own} />
+      </>}
       {isText && labels.state === 'missing' && <GetClassifier onReady={onClassifierReady} />}
       {where === 'assistant' && answer}
       <section><SavedResults nodeId={nodeId} isText={isText} place={place} onApply={onApply} onPreview={onPreview} hidden={shown ? shown.items.map(i => i.savedId).filter(Boolean) : []} /></section>
@@ -444,7 +453,7 @@ export default function AssistantPanel({ projectId, nodeId, isText, content, pla
   );
 
   const paragraphs = splitParagraphs(content);
-  const books = (
+  const books = closed ? null : (
       <section className="as-group" aria-label="كتب مقترحة">
         <h3>كتب مقترحة</h3>
         <p className="as-says">يقترحها المساعد بحسب نوع مشروعك وكلماته، ثم نبحث عن كل كتاب في Google Books وOpen Library. ما لا نجده لا نعرضه. يُرسل ملخص مشروعك، لا نصه.</p>
@@ -458,12 +467,12 @@ export default function AssistantPanel({ projectId, nodeId, isText, content, pla
       missing={labels.state === 'missing'} hide={isHere(now?.passage || '\n')} onOpen={onOpen} books={books}
     >
       {isText && labels.state === 'missing' && <GetClassifier onReady={onClassifierReady} />}
-      <section className="as-group" aria-label="من الويب">
+      {!closed && <section className="as-group" aria-label="من الويب">
         <h3>من الويب</h3>
         <p className="as-says">مقاطع من ويكي مصدر وويكيبيديا تشبه هذه الفقرة. تُرسل الفقرة.</p>
         {verb('web')}
         {shown?.action.id !== 'books' && busy !== 'books' && where === 'browse' ? answer : null}
-      </section>
+      </section>}
     </Browse>
   );
 
