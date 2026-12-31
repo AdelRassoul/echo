@@ -6,7 +6,7 @@ import { quote, short } from './AssistantPanel';
 
 /* Every answer the assistant gave for this file, like its snapshots. Opening one costs nothing.
    The text may have changed since, so an old answer is put at the cursor and replaces nothing. */
-export default function SavedResults({ nodeId, isText, place, onApply, onPreview }) {
+export default function SavedResults({ nodeId, isText, place, onApply, onPreview, hidden = [] }) {
   const [list, setList] = useState(null);
   const [open, setOpen] = useState(null);
   const [copied, setCopied] = useState(null);
@@ -37,14 +37,17 @@ export default function SavedResults({ nodeId, isText, place, onApply, onPreview
     catch (err) { setError(err?.message || 'تعذّر الحذف'); }
   };
 
+  /* What is shown above is not listed twice. */
+  const others = (list || []).filter(b => !b.items.some(i => hidden.includes(i.savedId)));
+  if (list?.length && !others.length) return null;
   return (
     <>
-      <div className="side-head"><span className="side-title">نتائج المساعد لهذا الملف</span></div>
+      <div className="side-head"><span className="side-title">آخر النتائج</span></div>
       {error && <div className="lb-error" role="alert">{error}</div>}
       {!isText ? <p className="snap-empty">افتح ملفًا نصيًا لعرض نتائجه</p>
         : !list ? !error && <div className="snap-loading"><span className="loading-spinner" /></div>
-        : list.length === 0 ? <p className="snap-empty">لا نتائج بعد. كل ما يكتبه المساعد لهذا الملف يُحفظ هنا تلقائيًا، فلا يضيع طلب من حصتك.</p>
-        : list.map(b => {
+        : list.length === 0 ? <p className="snap-empty">لا نتائج بعد. حدّد نصًا في الصفحة ليظهر شريط المساعد، أو اضغط Ctrl+Space عند المؤشر. كل ما يكتبه المساعد لهذا الملف يُحفظ هنا تلقائيًا، فلا يضيع طلب من حصتك.</p>
+        : others.map(b => {
           const on = open === b.id;
           return (
             <div key={b.id} className="snap-card rs-card">

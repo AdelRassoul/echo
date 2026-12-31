@@ -14,8 +14,7 @@ import TabsBar from '../components/TabsBar';
 import SnapshotsSidebar from '../components/SnapshotsSidebar';
 import NewFileDialog from '../components/NewFileDialog';
 import { follow, insertText } from '../insert';
-import AssistantPanel from '../components/AssistantPanel';
-import SavedResults from '../components/SavedResults';
+import AssistantPanel, { KindLine } from '../components/AssistantPanel';
 import ProjectAnalysis from '../components/ProjectAnalysis';
 import EchoDialog from '../components/EchoDialog';
 import ConfirmDialog from '../components/ConfirmDialog';
@@ -79,6 +78,11 @@ export default function Workspace() {
   const [, setTextVersion] = useState(0);
   const [snapshotKey, setSnapshotKey] = useState(0);
   const [confirmReq, setConfirmReq] = useState(null);
+
+  /* The assistant is one component drawn in two places: a bar on the text, and the side. */
+  const [barHost, setBarHost] = useState(null);
+  const [sideHost, setSideHost] = useState(null);
+  const barRef = useRef(null);
 
   const cache = useRef(new Map());
   const previewUrls = useRef({});
@@ -443,6 +447,7 @@ export default function Workspace() {
     setSnapshotKey(k => k + 1);
   };
 
+  const isText = !!node && (node.type === 'txt' || node.type === 'md');
   const tabs = tabIds.map(id => tree.find(n => n.id === id)).filter(Boolean);
 
   if (loading) {
@@ -550,7 +555,9 @@ export default function Workspace() {
               labels={labels}
               labelsKey={labelsKey}
               onLabels={setLabels}
-              place={panes.snap && panes.tab !== 'snapshots' ? selection : null}
+              place={selection}
+              onBar={setBarHost}
+              barRef={barRef}
               preview={preview}
               added={added}
               onEchoClick={setEchoSnippet}
@@ -559,7 +566,7 @@ export default function Workspace() {
               onOpenFiles={() => setPane('tree', true)}
             />}
 
-            <div className="sheet-foot">صدى · يُحفظ نصك تلقائيًا على هذا الجهاز</div>
+            <div className="sheet-foot"><span>صدى · يُحفظ نصك تلقائيًا على هذا الجهاز</span>{!showAnalysis && isText && <KindLine labels={labels} content={content} place={selection} />}</div>
           </main>
 
           <aside className={`side side-end${panes.snap ? '' : ' closed'}`} aria-label="المساعد واللقطات">
@@ -567,31 +574,13 @@ export default function Workspace() {
               <div className="side-inner">
                 <div className="side-head">
                   <div className="seg side-tabs" role="tablist">
-                    {[['assistant', 'المساعد'], ['results', 'النتائج'], ['snapshots', 'اللقطات']].map(([id, label]) => (
-                      <button type="button" key={id} role="tab" aria-selected={panes.tab === id} className={panes.tab === id ? 'on' : ''} onClick={() => setPane('tab', id)}>{label}</button>
+                    {[['assistant', 'المساعد'], ['snapshots', 'اللقطات']].map(([id, label]) => (
+                      <button type="button" key={id} role="tab" aria-selected={(panes.tab === 'snapshots') === (id === 'snapshots')} className={(panes.tab === 'snapshots') === (id === 'snapshots') ? 'on' : ''} onClick={() => setPane('tab', id)}>{label}</button>
                     ))}
                   </div>
                   <button type="button" className="side-collapse" onClick={() => setPane('snap', false)} aria-label="طي العمود" title="طي"><ChevLeft /></button>
                 </div>
-                {panes.tab === 'assistant' ? <AssistantPanel
-                  projectId={projectId}
-                  nodeId={activeId}
-                  isText={!!node && (node.type === 'txt' || node.type === 'md')}
-                  content={content}
-                  place={selection}
-                  labels={labels}
-                  onApply={handleApply}
-                  onPreview={setPreview}
-                  onBeforeAnalysis={saveAll}
-                  settingsKey={settingsKey}
-                  onClassifierReady={() => setLabelsKey(k => k + 1)}
-                /> : panes.tab === 'results' ? <SavedResults
-                  nodeId={activeId}
-                  isText={!!node && (node.type === 'txt' || node.type === 'md')}
-                  place={selection}
-                  onApply={handleApply}
-                  onPreview={setPreview}
-                /> : <SnapshotsSidebar
+                {panes.tab !== 'snapshots' ? <div ref={setSideHost} /> : <SnapshotsSidebar
                   nodeId={activeId}
                   currentContent={content}
                   refreshKey={snapshotKey}
@@ -610,6 +599,24 @@ export default function Workspace() {
           </aside>
         </div>
       </HelperGate>
+
+      <AssistantPanel
+        projectId={projectId}
+        nodeId={activeId}
+        isText={isText}
+        content={content}
+        place={selection}
+        labels={labels}
+        onApply={handleApply}
+        onPreview={setPreview}
+        onBeforeAnalysis={saveAll}
+        settingsKey={settingsKey}
+        onClassifierReady={() => setLabelsKey(k => k + 1)}
+        side={sideHost}
+        bar={barHost}
+        barRef={barRef}
+        onAsked={() => { setPane('snap', true); setPane('tab', 'assistant'); }}
+      />
 
       {dialogParent !== undefined && (
         <NewFileDialog

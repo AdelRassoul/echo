@@ -4,6 +4,7 @@ import { splitParagraphs, toArabicDigits } from '../utils';
 import ClassifierBadge from './ClassifierBadge';
 import LinkPreview from './LinkPreview';
 import useWordSuggestions from './WordSuggestions';
+import useSelectionBar from './SelectionBar';
 import { SpellingMarks, useSpelling, useSpellingSwitch } from './Spelling';
 import { Line, plainLine, toggleLines, wrapSelection } from '../markdown';
 
@@ -34,13 +35,15 @@ function Marked({ text, mark, kind }) {
 const SUGGEST_KEY = 'echo_word_suggestions';
 const readSuggest = () => { try { return localStorage.getItem(SUGGEST_KEY) !== 'off'; } catch { return true; } };
 
-export default function Editor({ projectId, node, content, onChange, onSelectionChange, onEchoClick, previewUrl, onOpenFiles, jump, labels, labelsKey, onLabels, place, preview, added }) {
+export default function Editor({ projectId, node, content, onChange, onSelectionChange, onEchoClick, previewUrl, onOpenFiles, jump, labels, labelsKey, onLabels, place, preview, added, onBar, barRef }) {
   const [view, setView] = useState('write');
   const [echoes, setEchoes] = useState({});
   const textareaRef = useRef(null);
   const classifyTimer = useRef(null);
   const [suggest, setSuggest] = useState(readSuggest);
   const suggestions = useWordSuggestions(textareaRef, projectId, suggest);
+
+  const bar = useSelectionBar(textareaRef, content, node?.id, onBar, barRef);
 
   const toggleSuggest = () => {
     const on = !suggest;
@@ -108,12 +111,15 @@ export default function Editor({ projectId, node, content, onChange, onSelection
     if (!el || !onSelectionChange) return;
     const { selectionStart, selectionEnd } = el;
     onSelectionChange({ start: selectionStart, end: selectionEnd });
+    bar.follow();
   };
 
   const useTool = (tool) => { tool.run(textareaRef.current); reportSelection(); };
   const onKeyDown = (e) => {
     const tool = isMd && (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && { b: TOOLS[1], i: TOOLS[2] }[e.key.toLowerCase()];
     if (tool) { e.preventDefault(); useTool(tool); return; }
+    if (e.ctrlKey && e.code === 'Space') { e.preventDefault(); suggestions.hide(); reportSelection(); bar.ask(); return; }
+    if (e.key === 'Escape' && bar.isOpen) { e.preventDefault(); bar.close(); return; }
     if ((e.ctrlKey || e.metaKey) && e.code === 'Period') { e.preventDefault(); fixAt(markAt(e.target.selectionStart)); return; }
     suggestions.onKeyDown(e);
   };
@@ -202,6 +208,7 @@ export default function Editor({ projectId, node, content, onChange, onSelection
             rows={1}
           />
           {suggestions.popup}
+          {bar.popup}
           </div>
         </>) : (
           paragraphs.length === 0

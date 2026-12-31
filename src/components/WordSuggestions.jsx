@@ -6,7 +6,7 @@ const LETTER = /[\u0621-\u063a\u0641-\u065f\u0670-\u06d3]/;
 const TAIL = /([\u0621-\u063a\u0640-\u065f\u0670-\u06d3]*)$/;
 
 /* Where the caret is, measured on an invisible copy of the text. */
-function caretPosition(el, index) {
+export function caretPosition(el, index) {
   const copy = document.createElement('div');
   const style = getComputedStyle(el);
   ['fontFamily', 'fontSize', 'fontWeight', 'lineHeight', 'letterSpacing', 'padding', 'border', 'direction', 'textAlign', 'boxSizing', 'wordSpacing', 'overflowWrap']
