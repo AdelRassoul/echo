@@ -178,7 +178,7 @@ export async function helperBlob(path, { timeoutMs = 60000, body } = {}) {
 let inflight = null;
 
 /* The oldest helper this site works with. */
-const MIN_HELPER = [1, 3, 0];
+const MIN_HELPER = [1, 4, 0];
 const isOlder = (version) => {
   const v = String(version || '0').split('.').map(Number);
   const i = MIN_HELPER.findIndex((n, k) => (v[k] || 0) !== n);

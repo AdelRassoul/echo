@@ -489,10 +489,23 @@
 .ws-page .as-whole{display:flex;align-items:center;gap:8px;margin:8px 8px 0;font-size:13px;cursor:pointer}
 .ws-page .as-whole input{accent-color:var(--text)}
 .ws-page .as-bar .as-says{margin:4px 8px 0}
-.ws-page .as-barfoot{display:flex;flex-wrap:wrap;align-items:center;gap:2px;margin-top:8px;padding:4px 8px 0;border-top:1px solid var(--pb);font-size:12.5px;color:var(--muted)}
-.ws-page .as-barfoot .as-action{font-size:12.5px;padding:4px 9px}
-.ws-page .as-barfoot small{margin-inline-start:auto;font-size:12px}
+.ws-page .as-barfoot{display:flex;flex-wrap:wrap;align-items:center;gap:4px 14px;min-height:32px;margin-top:8px;padding:4px 8px 0;border-top:1px solid var(--pb);font-size:12.5px;color:var(--muted)}
+.ws-page .as-barfoot small{font-size:12.5px}
+.ws-page .as-pick{display:inline-flex;gap:2px}
+.ws-page .as-pick button{font-size:12.5px;color:var(--muted);padding:3px 9px;border-radius:8px}
+.ws-page .as-pick button.on{background:var(--soft);color:var(--text)}
 .ws-page .as-beside{position:absolute;z-index:4;inset-inline-end:-10px;transform:translate(-100%,calc(-100% - 4px));white-space:nowrap;font-size:12.5px;color:var(--muted);background:var(--panel);border:1px solid var(--fb);border-radius:9px;padding:3px 10px}
 .ws-page .as-beside:hover{color:var(--text);background:var(--soft)}
 .ws-page .as-wait{display:flex;align-items:center;gap:10px;margin:0 4px;font-size:13.5px}
+.ws-page .as-kindline{font-size:13px;color:var(--muted)}
+.ws-page .as-kindline:hover{color:var(--text)}
 .ws-page .as-kindline b{font-weight:600;color:var(--text)}
+.ws-page .as-panel .as-action{border:var(--bw) solid var(--fb);background:var(--panel);margin-bottom:10px}
+.ws-page .as-group h4{margin:8px 0 2px;font-size:12.5px;font-weight:500;color:var(--muted)}
+.ws-page .as-group .an-row{padding:4px;gap:10px;font-size:13.5px}
+.ws-page .as-panel{gap:20px}
+.ws-page .br-echo{display:block;width:100%;text-align:start}
+.ws-page .br-echo:hover{border-color:var(--muted);background:var(--soft)}
+.ws-page .br-echo span{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;margin:4px 0 6px;font:400 17px/1.8 'Amiri',serif;overflow-wrap:anywhere}
+.ws-page .as-card.br-echo b{font-size:12.5px;font-weight:500;text-decoration:underline;text-underline-offset:4px}
+.ws-page .lb-dialog:focus-visible{outline:none}

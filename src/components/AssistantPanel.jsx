@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useApp } from '../context/AppContext';
-import { MAX_REFS, findReferences } from '../api/library';
+import { findReferences } from '../api/library';
 import References from './References';
 import SavedResults from './SavedResults';
+import Browse from './Browse';
 import { downloadClassifier, getClassifier, getProjectAnalysis } from '../api/writing';
 import {
   MAX_TEXT, MOST_AROUND, SERVICES, canAskAi, costOf, copiedFrom, getKeyLeft, getQuota, markUsed, ownUsedToday, readOwnKey, saveResults, suggestBooks, webSnippets, write
@@ -11,6 +12,7 @@ import {
 import { getSettings, updateSettings } from '../api/local';
 import { follow, isCursor } from '../insert';
 import { splitParagraphs, toArabicDigits } from '../utils';
+import { plainLine } from '../markdown';
 
 /* `on`: what the action works with. "passage" is the selection, or the line the cursor is in.
    `sends`: what leaves the device, said before the click. */
@@ -22,9 +24,8 @@ const ACTIONS = [
   { id: 'inspire', label: 'إلهام', about: 'أسئلة وأفكار تخص الفقرة', writes: true, on: 'passage' },
   { id: 'summary', label: 'لخّص', about: 'يُرسل النص المحدد وحده دائمًا', writes: true, on: 'selection', alone: true },
   { id: 'custom', label: 'نفّذ طلبي', about: '', writes: true, on: 'passage', wish: true },
-  { id: 'library', label: 'من مكتبتي', about: 'مقاطع قريبة من كتبك ومشاريعك. يبقى على جهازك.', on: 'passage' },
-  { id: 'web', label: 'من الويب', about: 'مقاطع من ويكي مصدر وويكيبيديا. تُرسل الفقرة.', on: 'passage', sends: true },
-  { id: 'books', label: 'كتب للإلهام', about: 'كتب مؤكدة في الفهارس. يُرسل ملخص مشروعك، لا نصه.', on: 'project', sends: true }
+  { id: 'web', label: 'ابحث في الويب', about: 'مقاطع من ويكي مصدر وويكيبيديا تشبه هذه الفقرة. تُرسل الفقرة.', on: 'passage', sends: true },
+  { id: 'books', label: 'اقترح كتبًا', about: 'كتب مؤكدة في الفهارس. يُرسل ملخص مشروعك، لا نصه.', on: 'project', sends: true }
 ];
 /* How much goes with a writing request. */
 const LEVELS = [
@@ -33,7 +34,7 @@ const LEVELS = [
   { id: 'echo', label: 'صدى', says: (t) => `يُرسل: ${t} وما حوله، ومعه مقاطع شبيهة من كتبك ومشاريعك.` }
 ];
 const BEFORE = 2500, AFTER = 1200;   // letters of what is around
-const CERTAINTY = { confident: 'واثق', likely: 'محتمل', uncertain: 'غير مؤكد' };
+const MIN_LETTERS = 70;   // the classifier guesses wrongly on less
 /* A passage of someone else goes into the text as a quotation, with its source. */
 export const quote = (s, action) => {
   const source = action === 'web' ? `${s.title}، ${s.site}، ${s.url}` : [s.title, s.author].filter(Boolean).join('، ');
@@ -87,19 +88,16 @@ function GetClassifier({ onReady }) {
   );
 }
 
-/* The classifier, in one line under the page: this paragraph, and the whole file when hovered. */
-export function KindLine({ labels, content, place }) {
+/* The classifier, in one line under the page. A press shows all it sees. */
+export function KindLine({ labels, content, place, onOpen }) {
   const now = describe(content, place);
-  const mine = now && labels.rows[now.index]?.show ? labels.rows[now.index] : null;
   if (labels.state === 'missing' || !now?.passage) return null;
-  const counts = {};
-  Object.values(labels.rows).filter(l => l.show).forEach(l => { counts[l.label] = (counts[l.label] || 0) + 1; });
-  const file = Object.entries(counts).sort((a, b) => b[1] - a[1]).map(([name, n]) => `${name} ${toArabicDigits(n)}`).join('، ');
-  return (
-    <span className="as-kindline" title={file ? `فقرات الملف: ${file}` : 'يحتاج المصنّف إلى ٧٠ حرفًا تقريبًا.'}>
-      نوع الفقرة: <b>{mine ? mine.label : labels.state === 'reading' ? 'يقرأ…' : 'قصيرة على التصنيف'}</b>{mine && ` (${CERTAINTY[mine.certainty]}، ${toArabicDigits(Math.round(mine.confidence * 100))}٪)`}
-    </span>
-  );
+  const mine = labels.rows[now.index];
+  const missing = MIN_LETTERS - (now.passage.match(/\p{L}/gu) || []).length;
+  const says = mine?.show ? `${mine.label} (${toArabicDigits(Math.round(mine.confidence * 100))}٪)`
+    : mine ? `أقرب إلى ${mine.label}، غير مؤكد`
+    : missing > 0 && !now.selected ? `اكتب ${toArabicDigits(missing)} حرفًا بعد ليُعرف` : labels.state === 'ready' ? 'لم يُعرف' : 'يقرأ…';
+  return <button type="button" className="as-kindline" onClick={onOpen} title="ما يراه المصنّف في هذه الفقرة">نوع الفقرة: <b>{says}</b></button>;
 }
 
 /* What is left today: Echo's shared limit, or the writer's own key. */
@@ -144,7 +142,7 @@ function Quota({ quota, own }) {
   );
 }
 
-export default function AssistantPanel({ projectId, nodeId, isText, content, place, labels, onClassifierReady, onApply, onPreview, onBeforeAnalysis, settingsKey, side, bar, barRef, onAsked }) {
+export default function AssistantPanel({ projectId, nodeId, isText, content, place, labels, onClassifierReady, onApply, onPreview, onBeforeAnalysis, settingsKey, side, tab, bar, barRef, onAsked, onOpen, isMd }) {
   const { user } = useApp();
   const [shown, setShown] = useState(null);   // { action, items, empty }
   const [aim, setAim] = useState(null);       // what the shown suggestions were made for
@@ -161,12 +159,11 @@ export default function AssistantPanel({ projectId, nodeId, isText, content, pla
   const [note, setNote] = useState('');
   const [refs, setRefs] = useState([]);       // chosen by the writer for the next request
   const [picking, setPicking] = useState(null);   // a request waiting for that choice
+  const [where, setWhere] = useState('assistant');   // the tab the last answer belongs to
   const seq = useRef(0);
 
   const chooseLevel = (id) => { setLevel(id); updateSettings(user.id, { aiContext: id }); };
   const choosePick = (byEcho) => { setAuto(byEcho); updateSettings(user.id, { aiPick: byEcho ? 'auto' : 'mine' }); };
-  const toggleRef = (r) => setRefs(list => (list.some(x => x.key === r.key) ? list.filter(x => x.key !== r.key)
-    : list.length < MAX_REFS ? [...list, { key: r.key, of: r.key, text: r.text, label: r.label, own: r.own }] : list));
 
   useEffect(() => { seq.current++; setShown(null); setAim(null); setBusy(null); setError(''); setNote(''); setWhole(false); setPicking(null); }, [nodeId]);
 
@@ -242,10 +239,6 @@ export default function AssistantPanel({ projectId, nodeId, isText, content, pla
     return { id: text, text, title, source: title, copied: from?.label };
   });
   const fetchers = {
-    library: async () => {
-      const list = await findReferences(user.id, now.passage, { limit: 6, hide: isHere(now.passage) });
-      return { items: list.map(r => ({ ...r, id: r.key, source: `${r.own ? 'من كتابتك · ' : ''}${r.label}` })), empty: 'لم نجد مقاطع قريبة في كتبك ومشاريعك.' };
-    },
     web: async () => {
       const r = await webSnippets(now.passage, kind);
       return { ...r, items: r.snippets.map(s => ({ ...s, id: s.url, source: `${s.site} · ${s.title}` })), empty: `لم نجد مقاطع مناسبة. بحثنا عن: ${r.queries.join('، ')}` };
@@ -262,7 +255,8 @@ export default function AssistantPanel({ projectId, nodeId, isText, content, pla
   /* `chosen`: the passages the writer has just picked, when they pick themselves. */
   const run = async (action, chosen) => {
     setError(''); setCopied(''); setNote('');
-    onAsked();
+    const at = action.writes ? 'assistant' : 'browse';
+    setWhere(at); onAsked(at);
     const asks = action.writes || action.sends;
     const sent = action.writes ? parts(action) : null;
     if ((sent ? sent.text : action.sends && action.on !== 'project' ? now.passage : '').length > MAX_TEXT) { setError(`النص أطول من ${toArabicDigits(MAX_TEXT)} حرف. حدّد جزءًا أقصر.`); return; }
@@ -326,15 +320,6 @@ export default function AssistantPanel({ projectId, nodeId, isText, content, pla
 
   const buttons = (item) => {
     switch (shown.action.id) {
-      case 'library': {
-        const chosen = refs.some(r => r.key === item.key);
-        return (
-          <>
-            {insertHere(item.own ? item.text : quoted(item), item)}
-            <button type="button" className="as-btn" aria-pressed={chosen} disabled={!chosen && refs.length >= MAX_REFS} onClick={() => { toggleRef(item); if (!chosen) { chooseLevel('echo'); choosePick(false); } }}>{chosen ? 'أزله من الصدى' : 'أرسله مع طلبي'}</button>
-          </>
-        );
-      }
       case 'web': return <>{insertHere(quoted(item), item)}<a className="as-btn" href={item.url} target="_blank" rel="noopener noreferrer">افتح الصفحة</a></>;
       case 'rephrase': case 'longer': case 'custom':
         return <>{!shown.atCursor && put({ label: 'استبدل المحدد', how: 'replace', where: aim, text: item.text, item })}{insertHere(item.text, item)}</>;
@@ -388,33 +373,21 @@ export default function AssistantPanel({ projectId, nodeId, isText, content, pla
         </p>
       )}
       <div className="as-barfoot">
-        <span>ابحث:</span>{(now?.selected ? ['library', 'web'] : ['library', 'web', 'books']).map(verb)}
-        <small title={mode.says(what)}>الوضع: {mode.label}{asking && '، ويُرسل طلبك مع أي زر'}</small>
+        <span title={mode.says(what)}>الوضع: {mode.label}</span>
+        {level === 'echo' && (
+          <span className="as-pick" role="group" aria-label="من يختار المقاطع المشابهة">
+            <button type="button" className={auto ? 'on' : ''} aria-pressed={auto} onClick={() => choosePick(true)}>أقرب {toArabicDigits(NEAREST)} مقاطع</button>
+            <button type="button" className={auto ? '' : 'on'} aria-pressed={!auto} onClick={() => choosePick(false)}>أختارها قبل الإرسال</button>
+          </span>
+        )}
+        {kind && <small title="عرفه المصنّف على جهازك، ويوافقه المساعد حين يكتب">النوع: {kind}</small>}
+        {asking && <small>يُرسل طلبك مع أي زر</small>}
       </div>
     </>
   );
 
-  /* On the side: the mode, what is left, and the latest results. */
-  const onSide = (
-    <div className="as-panel">
-      <section className="as-group" aria-label="الوضع">
-        <h3>كم يرى المساعد؟</h3>
-        <div className="seg" role="group" aria-label="كم يرى المساعد">
-          {LEVELS.map(l => <button type="button" key={l.id} className={level === l.id ? 'on' : ''} aria-pressed={level === l.id} onClick={() => chooseLevel(l.id)}>{l.label}</button>)}
-        </div>
-        <p className="as-says">{mode.says(what)}</p>
-        {level === 'echo' && (
-          <>
-            <div className="seg small" role="group" aria-label="من يختار المقاطع">
-              <button type="button" className={auto ? 'on' : ''} aria-pressed={auto} onClick={() => choosePick(true)}>أقرب {toArabicDigits(NEAREST)} تلقائيًا</button>
-              <button type="button" className={auto ? '' : 'on'} aria-pressed={!auto} onClick={() => choosePick(false)}>أختار بنفسي</button>
-            </div>
-            {!auto && <p className="as-says">قبل الإرسال مباشرة، نعرض لك المقاطع لتظلّل منها ما تريد.{refs.length > 0 && ` اخترت ${toArabicDigits(refs.length)} حتى الآن.`}</p>}
-          </>
-        )}
-      </section>
-      <Quota quota={quota} own={own} />
-      {isText && labels.state === 'missing' && <GetClassifier onReady={onClassifierReady} />}
+  const answer = (
+    <>
       {busy && <p className="as-wait" role="status"><span className="loading-spinner" />{ACTIONS.find(a => a.id === busy).label}: جارٍ العمل…</p>}
       {note && <p className="as-says" role="status">{note}</p>}
       {error && <div className="lb-error" role="alert">{error} {isText && place && <button type="button" className="as-btn" onClick={() => { setError(''); barRef.current?.open(); }}>حاول مجددًا</button>}</div>}
@@ -439,14 +412,54 @@ export default function AssistantPanel({ projectId, nodeId, isText, content, pla
           ))}
         </section>
       )}
+    </>
+  );
+
+  /* On the side: the mode, what is left, and the latest results. */
+  const onSide = (
+    <div className="as-panel">
+      <section className="as-group" aria-label="الوضع">
+        <h3>كم يرى المساعد؟</h3>
+        <div className="seg" role="group" aria-label="كم يرى المساعد">
+          {LEVELS.map(l => <button type="button" key={l.id} className={level === l.id ? 'on' : ''} aria-pressed={level === l.id} onClick={() => chooseLevel(l.id)}>{l.label}</button>)}
+        </div>
+        <p className="as-says">{mode.says(what)}</p>
+      </section>
+      <Quota quota={quota} own={own} />
+      {isText && labels.state === 'missing' && <GetClassifier onReady={onClassifierReady} />}
+      {where === 'assistant' && answer}
       <section><SavedResults nodeId={nodeId} isText={isText} place={place} onApply={onApply} onPreview={onPreview} hidden={shown ? shown.items.map(i => i.savedId).filter(Boolean) : []} /></section>
     </div>
+  );
+
+  const paragraphs = splitParagraphs(content);
+  const books = (
+      <section className="as-group" aria-label="كتب مقترحة">
+        <h3>كتب مقترحة</h3>
+        <p className="as-says">كتب مؤكدة في الفهارس، تناسب مشروعك. يُرسل ملخص مشروعك، لا نصه.</p>
+        {verb('books')}
+        {shown?.action.id === 'books' || busy === 'books' ? answer : null}
+      </section>
+  );
+  const onBrowse = (
+    <Browse
+      userId={user.id} isText={isText} passage={now?.passage || ''} paragraphs={isMd ? paragraphs.map(plainLine) : paragraphs} index={now ? now.index : -1}
+      missing={labels.state === 'missing'} hide={isHere(now?.passage || '\n')} onOpen={onOpen} books={books}
+    >
+      {isText && labels.state === 'missing' && <GetClassifier onReady={onClassifierReady} />}
+      <section className="as-group" aria-label="من الويب">
+        <h3>من الويب</h3>
+        <p className="as-says">مقاطع من ويكي مصدر وويكيبيديا تشبه هذه الفقرة. تُرسل الفقرة.</p>
+        {verb('web')}
+        {shown?.action.id !== 'books' && busy !== 'books' && where === 'browse' ? answer : null}
+      </section>
+    </Browse>
   );
 
   return (
     <>
       {bar && createPortal(onText, bar)}
-      {side && createPortal(onSide, side)}
+      {side && createPortal(tab === 'browse' ? onBrowse : onSide, side)}
       {picking && (
         <References
           userId={user.id} projectId={projectId} action={picking.action} refs={refs} setRefs={setRefs}

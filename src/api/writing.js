@@ -30,7 +30,7 @@ export const findEchoes = async (nodeId, paragraphs, isCurrent, onUpdate) => {
     });
     if (!isCurrent()) return;
     onUpdate(Object.fromEntries(r.echoes.map(e => [e.paragraph, {
-      id: `${e.node_id}-${e.index}`, text: e.text, source: `${e.project_title} · ${e.name}`
+      id: `${e.node_id}-${e.index}`, own: true, node_id: e.node_id, text: e.text, source: `${e.project_title} · ${e.name}`
     }])));
     pending = r.pending;
   }
@@ -51,6 +51,9 @@ export const classifyParagraphs = async (nodeId, paragraphs, isCurrent, onUpdate
     });
   }
 };
+
+/* One passage: every likely type and its genres, or how many letters are missing. */
+export const readKind = (paragraphs, index) => helperFetch('/writing/kind', { method: 'POST', body: { paragraphs, index }, timeoutMs: 60000 });
 
 export const getClassifier = () => helperFetch('/models/classifier');
 export const downloadClassifier = () => helperFetch('/models/classifier/download', { method: 'POST', timeoutMs: 15000 });

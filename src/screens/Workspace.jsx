@@ -17,6 +17,8 @@ import { follow, insertText } from '../insert';
 import AssistantPanel, { KindLine } from '../components/AssistantPanel';
 import ProjectAnalysis from '../components/ProjectAnalysis';
 import EchoDialog from '../components/EchoDialog';
+import LibraryReader from '../components/LibraryReader';
+import { findReferences, listBooks } from '../api/library';
 import ConfirmDialog from '../components/ConfirmDialog';
 import HelperGate, { useHelper } from '../components/HelperGate';
 import '../styles/workspace.css';
@@ -27,7 +29,7 @@ const readPanes = () => {
   try {
     const s = JSON.parse(localStorage.getItem(PANES_KEY) || '{}');
     const narrow = typeof window !== 'undefined' && window.innerWidth < 1000;
-    return { tree: narrow ? s.tree === true : s.tree !== false, snap: narrow ? s.snap === true : s.snap !== false, tab: s.tab === 'snapshots' ? 'snapshots' : 'assistant' };
+    return { tree: narrow ? s.tree === true : s.tree !== false, snap: narrow ? s.snap === true : s.snap !== false, tab: ['snapshots', 'browse'].includes(s.tab) ? s.tab : 'assistant' };
   } catch {
     return { tree: true, snap: true, tab: 'assistant' };
   }
@@ -73,6 +75,7 @@ export default function Workspace() {
   const [showAnalysis, setShowAnalysis] = useState(false);
   const [jump, setJump] = useState(null);   // { nodeId, paragraph } from a library search
   const [echoSnippet, setEchoSnippet] = useState(null);
+  const [reading, setReading] = useState(null);   // { book, at }: a book opened beside the writing
   const [loadFailed, setLoadFailed] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
   const [, setTextVersion] = useState(0);
@@ -136,6 +139,25 @@ export default function Workspace() {
       try { localStorage.setItem(PANES_KEY, JSON.stringify(next)); } catch { /* ignore */ }
       return next;
     });
+  };
+
+  const showSide = (tab) => { setPane('snap', true); setPane('tab', tab); };
+
+  /* To a passage: here, in another project, or in a book of the library. */
+  const goTo = async (r) => {
+    setEchoSnippet(null);
+    try {
+      if (!r.own) {
+        const book = (await listBooks(user?.id)).find(b => b.id === r.book_id);
+        if (book) setReading({ book, at: r.position });
+        return;
+      }
+      const here = tree.find(n => n.id === r.node_id);
+      if (here) { await openNode(here); setJump({ nodeId: here.id, paragraph: r.text }); return; }
+      const project = r.project_id ?? (await findReferences(user?.id, r.text, { scope: 'writing', limit: 50 })).find(x => x.node_id === r.node_id)?.project_id;
+      if (!project) { setError('لم نجد مكان هذه الفقرة. ربما حُذف ملفها.'); return; }
+      if (await saveAll().then(done => done.every(Boolean))) navigate(`/workspace/${project}`, { state: { nodeId: r.node_id, paragraph: r.text } });
+    } catch (err) { setError(err?.message || 'تعذّر فتح المقطع'); }
   };
 
   useEffect(() => {
@@ -465,7 +487,7 @@ export default function Workspace() {
     <div className="ws-page">
       <DeskBar
         saveStatus={saveStatus}
-        onAssistant={() => { setPane('snap', true); setPane('tab', 'assistant'); }}
+        onAssistant={() => showSide('assistant')}
         onSettingsChanged={() => { setSettingsKey(k => k + 1); if (user?.id) loadFontPrefs(user.id); }}
         startExtra={
           <>
@@ -566,7 +588,7 @@ export default function Workspace() {
               onOpenFiles={() => setPane('tree', true)}
             />}
 
-            <div className="sheet-foot"><span>صدى · يُحفظ نصك تلقائيًا على هذا الجهاز</span>{!showAnalysis && isText && <KindLine labels={labels} content={content} place={selection} />}</div>
+            <div className="sheet-foot"><span>صدى · يُحفظ نصك تلقائيًا على هذا الجهاز</span>{!showAnalysis && isText && <KindLine labels={labels} content={content} place={selection} onOpen={() => showSide('browse')} />}</div>
           </main>
 
           <aside className={`side side-end${panes.snap ? '' : ' closed'}`} aria-label="المساعد واللقطات">
@@ -574,8 +596,8 @@ export default function Workspace() {
               <div className="side-inner">
                 <div className="side-head">
                   <div className="seg side-tabs" role="tablist">
-                    {[['assistant', 'المساعد'], ['snapshots', 'اللقطات']].map(([id, label]) => (
-                      <button type="button" key={id} role="tab" aria-selected={(panes.tab === 'snapshots') === (id === 'snapshots')} className={(panes.tab === 'snapshots') === (id === 'snapshots') ? 'on' : ''} onClick={() => setPane('tab', id)}>{label}</button>
+                    {[['assistant', 'المساعد'], ['browse', 'تصفّح'], ['snapshots', 'اللقطات']].map(([id, label]) => (
+                      <button type="button" key={id} role="tab" aria-selected={panes.tab === id} className={panes.tab === id ? 'on' : ''} onClick={() => setPane('tab', id)}>{label}</button>
                     ))}
                   </div>
                   <button type="button" className="side-collapse" onClick={() => setPane('snap', false)} aria-label="طي العمود" title="طي"><ChevLeft /></button>
@@ -615,7 +637,10 @@ export default function Workspace() {
         side={sideHost}
         bar={barHost}
         barRef={barRef}
-        onAsked={() => { setPane('snap', true); setPane('tab', 'assistant'); }}
+        tab={panes.tab}
+        onAsked={showSide}
+        onOpen={goTo}
+        isMd={node?.type === 'md'}
       />
 
       {dialogParent !== undefined && (
@@ -626,7 +651,8 @@ export default function Workspace() {
         />
       )}
 
-      {echoSnippet && <EchoDialog snippet={echoSnippet} onClose={() => setEchoSnippet(null)} />}
+      {echoSnippet && <EchoDialog snippet={echoSnippet} onClose={() => setEchoSnippet(null)} onGo={goTo} />}
+      {reading && <LibraryReader key={`${reading.book.id}-${reading.at}`} book={reading.book} at={reading.at} onClose={() => setReading(null)} onChanged={() => {}} />}
 
       <ConfirmDialog
         open={!!confirmReq}
