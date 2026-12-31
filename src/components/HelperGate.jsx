@@ -5,9 +5,24 @@ import '../styles/helper.css';
 
 export const useHelper = () => useSyncExternalStore(subscribeHelper, getHelperState, getHelperState);
 
-const DOWNLOAD = '/EchoSetup.exe';   // put beside the site by scripts/installer.mjs
-const START = 'echo-helper://start';   // the installer teaches Windows this address
-const onWindows = /Windows/.test(navigator.userAgent);
+const START = 'echo-helper://start';   // the installer teaches the system this address
+const RELEASE = 'https://github.com/AdelRassoul/echo-helper/releases/latest/download/';
+const agent = navigator.userAgent;
+const SYSTEM = /Windows/.test(agent) ? 'windows' : /Android|iPhone|iPad/.test(agent) || (/Macintosh/.test(agent) && navigator.maxTouchPoints > 1) ? 'phone' : /Macintosh/.test(agent) ? 'mac' : /Linux/.test(agent) ? 'linux' : 'other';
+/* Safari does not let a site speak to a program on the same computer. */
+const inSafari = SYSTEM === 'mac' && /Safari/.test(agent) && !/Chrome|Chromium|Edg|Firefox/.test(agent);
+const DOWNLOADS = {
+  windows: '/EchoSetup.exe',   // put beside the site by scripts/installer.mjs
+  mac: `${RELEASE}Echo.pkg`,
+  linux: `${RELEASE}Echo.deb`
+};
+const DOWNLOAD = DOWNLOADS[SYSTEM];
+const canInstall = !!DOWNLOAD;
+const STEPS = {
+  windows: [<>نزّل المساعد وشغّل الملف.</>, <>إن ظهر تحذير أزرق من ويندوز فلأن البرنامج جديد: اضغط <bdi>More info</bdi> ثم <bdi>Run anyway</bdi>.</>],
+  mac: [<>نزّل المساعد وافتح الملف. يعمل على أجهزة ماك بمعالج Apple (M1 وما بعده).</>, <>سيمنعه ماك أول مرة لأن البرنامج جديد: افتح <bdi>System Settings</bdi> ثم <bdi>Privacy &amp; Security</bdi>، وانزل إلى أسفلها واضغط <bdi>Open Anyway</bdi>.</>],
+  linux: [<>نزّل المساعد (لأوبنتو ودبيان ومنت) وافتح الملف، ثم اضغط <bdi>Install</bdi>.</>]
+};
 
 const LABEL = { unknown: 'جارٍ الاتصال…', checking: 'جارٍ الاتصال…', ok: 'المساعد متصل', down: 'المساعد غير متصل', denied: 'المساعد غير متصل' };
 
@@ -76,10 +91,10 @@ export default function HelperGate({ children, writing = false }) {
         {away && (
           <div className="helper-old" role="alert">
             <span>المساعد متوقف. تابع الكتابة ولا تغلق الصفحة، وسيُحفظ نصك حين يعود.</span>
-            {onWindows && <a href={START}>شغّل المساعد</a>}
+            {canInstall && <a href={START}>شغّل المساعد</a>}
           </div>
         )}
-        {!away && outdated && onWindows && (
+        {!away && outdated && canInstall && (
           <div className="helper-old" role="status">
             <span>يوجد إصدار أحدث من المساعد، وبعض الميزات تحتاج إليه.</span>
             {health?.can_update ? <UpdateButton /> : <a href={DOWNLOAD} download>نزّل التحديث</a>}
@@ -100,27 +115,31 @@ export default function HelperGate({ children, writing = false }) {
             <p className="helper-hint">{PERMISSION_HINT}</p>
             <button type="button" className="helper-retry" onClick={() => { checkHelper(); }}>إعادة المحاولة</button>
           </>
-        ) : !onWindows && !seen ? (
+        ) : inSafari ? (
+          <>
+            <h2 className="helper-title">افتح صدى في متصفح آخر</h2>
+            <p className="helper-line">يمنع سفاري المواقع من الاتصال بالمساعد على جهازك. افتح هذه الصفحة في كروم أو فايرفوكس أو إيدج.</p>
+          </>
+        ) : !canInstall ? (
           <>
             <h2 className="helper-title">صدى يحتاج إلى المساعد</h2>
-            <p className="helper-line">المساعد برنامج صغير يحفظ كتابتك ومكتبتك على جهازك. وهو متاح الآن على ويندوز فقط.</p>
+            <p className="helper-line">المساعد برنامج صغير يحفظ كتابتك ومكتبتك على جهازك. وهو متاح على ويندوز وماك ولينكس، لا على الهاتف بعد.</p>
           </>
         ) : seen ? (
           <>
             <h2 className="helper-title">المساعد متوقف</h2>
             <p className="helper-line">عملك محفوظ على جهازك. شغّل المساعد وستعود هذه الصفحة وحدها.</p>
             <div className="helper-acts">
-              {onWindows && <a className="helper-retry" href={START}>شغّل المساعد</a>}
-              {onWindows && <a className="helper-link" href={DOWNLOAD} download>أعد تثبيته</a>}
+              {canInstall && <a className="helper-retry" href={START}>شغّل المساعد</a>}
+              {canInstall && <a className="helper-link" href={DOWNLOAD} download>أعد تثبيته</a>}
             </div>
           </>
         ) : (
           <>
             <h2 className="helper-title">خطوة واحدة قبل أن تكتب</h2>
-            <p className="helper-line">ثبّت مساعد صدى. يحفظ كتابتك ومكتبتك على جهازك، ويعمل مع ويندوز تلقائيًا بعد ذلك.</p>
+            <p className="helper-line">ثبّت مساعد صدى. يحفظ كتابتك ومكتبتك على جهازك، ويعمل وحده كلما شغّلت جهازك.</p>
             <ol className="helper-steps">
-              <li>نزّل المساعد وشغّل الملف.</li>
-              <li>إن ظهر تحذير أزرق من ويندوز فلأن البرنامج جديد: اضغط <bdi>More info</bdi> ثم <bdi>Run anyway</bdi>.</li>
+              {STEPS[SYSTEM].map((step, i) => <li key={i}>{step}</li>)}
               <li>ارجع إلى هنا. ستفتح الصفحة وحدها.</li>
             </ol>
             <div className="helper-acts">
