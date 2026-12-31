@@ -16,6 +16,7 @@ import NewFileDialog from '../components/NewFileDialog';
 import { follow, insertText } from '../insert';
 import AssistantPanel, { KindLine } from '../components/AssistantPanel';
 import ProjectAnalysis from '../components/ProjectAnalysis';
+import Guide from '../components/Guide';
 import EchoDialog from '../components/EchoDialog';
 import LibraryReader from '../components/LibraryReader';
 import { findReferences, listBooks } from '../api/library';
@@ -540,6 +541,7 @@ export default function Workspace() {
             )}
           </aside>
 
+          <Guide key={isText ? 'editor' : 'workspace'} id={isText ? 'editor' : 'workspace'} username={user.id} />
           <main className="center">
             {banner && (
               <div className="page-banner sheet-banner" role="status">

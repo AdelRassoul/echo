@@ -8,6 +8,7 @@ import { toArabicDigits } from '../utils';
 import { ECHO_LINES } from '../data/echoLines';
 import HelperGate, { HelperConnectButton, useHelper } from '../components/HelperGate';
 import LibraryPanel from '../components/LibraryPanel';
+import Guide from '../components/Guide';
 import SettingsDialog from '../components/SettingsDialog';
 import { ExportProjectDialog, ImportDialog, ImportButton } from '../components/Transfer';
 import '../styles/projectlist.css';
@@ -400,6 +401,7 @@ export default function ProjectList() {
           </main>
         </div>
 
+        <Guide key={tab} id={tab} username={user.id} />
         {showSettings && <SettingsDialog onClose={() => { setShowSettings(false); loadData(); }} />}
         {exporting && <ExportProjectDialog project={exporting} onClose={() => setExporting(null)} />}
         {importFile && (

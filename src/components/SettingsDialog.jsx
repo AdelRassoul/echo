@@ -7,6 +7,7 @@ import { toArabicDigits, getRelativeTime } from '../utils';
 import { DEFAULT_FONT_PREFS, saveFontPrefs } from '../fonts';
 import ConfirmDialog from './ConfirmDialog';
 import Dialog from './Dialog';
+import { showGuidesAgain } from './Guide';
 import AiKeySection from './AiKeySection';
 import BackupSection from './BackupSection';
 import { WAKING } from '../api/client';
@@ -55,6 +56,7 @@ export default function SettingsDialog({ onClose }) {
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
   const [confirmReq, setConfirmReq] = useState(null);
+  const [guides, setGuides] = useState(false);   // the first-visit guides were asked for again
   const [renaming, setRenaming] = useState(null);
   const [renameVal, setRenameVal] = useState('');
 
@@ -143,6 +145,10 @@ export default function SettingsDialog({ onClose }) {
 
               <SpellingSettings />
               <LearnedRow />
+              <div className="bk-row">
+                <div><b>شرح الشاشات</b><small>{guides ? 'يظهر من جديد في كل شاشة تفتحها.' : 'الشرح القصير الذي ظهر أول مرة.'}</small></div>
+                <button type="button" className="lb-btn" disabled={guides} onClick={() => { showGuidesAgain(user.id); setGuides(true); }}>أعد عرضه</button>
+              </div>
 
               <h3 style={{ fontSize: 17, fontWeight: 700, margin: '32px 0 14px' }}>مفتاح الذكاء الاصطناعي</h3>
               <AiKeySection />

@@ -1,5 +1,6 @@
-import { useEffect, useState, useSyncExternalStore } from 'react';
-import { checkHelper, getHelperState, getUpdate, updateHelper, helperSeenBefore, subscribeHelper, PERMISSION_HINT } from '../api/helper';
+import { useEffect, useSyncExternalStore } from 'react';
+import { checkHelper, getHelperState, helperSeenBefore, subscribeHelper, PERMISSION_HINT } from '../api/helper';
+import { getUpdateState, isUpdating, startUpdate, subscribeUpdate } from '../api/update';
 import { toArabicDigits } from '../utils';
 import '../styles/helper.css';
 
@@ -41,39 +42,20 @@ export function HelperConnectButton({ className = '' }) {
   );
 }
 
-/* One press: the helper downloads its new version, restarts, and the page reconnects. */
-const TRIES = 60;   // a slow connection drops; the helper goes on from the byte it reached
-function UpdateButton() {
-  const [now, setNow] = useState(null);
-  const [tries, setTries] = useState(0);
-  const again = now?.state === 'failed' && tries > 0 && tries < TRIES;
-  const busy = now?.state === 'downloading' || now?.state === 'installing' || again;
-  /* The page may have been reloaded while it was working. */
-  useEffect(() => { getUpdate().then(u => { if (u.state === 'downloading' || u.state === 'installing') { setTries(1); setNow(u); } }).catch(() => {}); }, []);
-  useEffect(() => {
-    if (!busy) return undefined;
-    const look = () => getUpdate().then(setNow).catch(() => checkHelper({ quiet: true }));
-    const resume = () => { setTries(n => n + 1); updateHelper().then(setNow).catch(() => checkHelper({ quiet: true })); };
-    const timer = setInterval(again ? resume : look, again ? 4000 : 1500);
-    return () => clearInterval(timer);
-  }, [busy, again]);
-  const start = () => { setTries(1); updateHelper().then(setNow).catch(() => { setTries(0); setNow({ state: 'failed' }); }); };
-  const percent = now?.total ? ` ${toArabicDigits(Math.floor((now.done / now.total) * 100))}٪` : '';
-  if (now?.state === 'installing') return <b>يُثبَّت التحديث…</b>;
-  if (again) return <b>انقطع الاتصال{percent && ` عند${percent}`}. نكمل من حيث توقفنا…</b>;
-  if (busy) return <b>يُنزَّل التحديث{percent || '…'} يُثبَّت وحده، فتابع الكتابة.</b>;
-  return (
-    <>
-      <button type="button" onClick={start}>{now?.state === 'failed' ? 'لم يكتمل. حاول مجددًا' : 'حدّث الآن'}</button>
-      {now?.state === 'failed' ? <a href={DOWNLOAD} download>أو نزّله بنفسك</a> : <small>يحدّث نفسه، دون ملف تفتحه.</small>}
-    </>
-  );
-}
+const useUpdate = () => useSyncExternalStore(subscribeUpdate, getUpdateState, getUpdateState);
+const progress = (u) => {
+  const percent = u.total ? ` ${toArabicDigits(Math.floor((u.done / u.total) * 100))}٪` : '';
+  return u.state === 'installing' ? 'يُثبَّت التحديث… سيعود المساعد وحده.'
+    : u.state === 'paused' ? `انقطع الاتصال${percent && ` عند${percent}`}. نكمل من حيث توقفنا…`
+    : `يُنزَّل التحديث${percent || '…'} يُثبَّت وحده، فتابع الكتابة.`;
+};
 
 /* Connects by itself, and keeps trying quietly while the helper is away: the screen
    comes back the moment it is installed or started. */
 export default function HelperGate({ children, writing = false }) {
   const { status, outdated, health } = useHelper();
+  const update = useUpdate();
+  const updating = isUpdating(update);
 
   useEffect(() => {
     if (status === 'unknown') checkHelper();
@@ -88,16 +70,22 @@ export default function HelperGate({ children, writing = false }) {
   if (away || (status !== 'down' && status !== 'denied')) {
     return (
       <>
-        {away && (
+        {updating && <div className="helper-old" role="status"><b>{progress(update)}</b></div>}
+        {away && !updating && (
           <div className="helper-old" role="alert">
             <span>المساعد متوقف. تابع الكتابة ولا تغلق الصفحة، وسيُحفظ نصك حين يعود.</span>
             {canInstall && <a href={START}>شغّل المساعد</a>}
           </div>
         )}
-        {!away && outdated && canInstall && (
+        {!away && !updating && outdated && canInstall && (
           <div className="helper-old" role="status">
             <span>يوجد إصدار أحدث من المساعد، وبعض الميزات تحتاج إليه.</span>
-            {health?.can_update ? <UpdateButton /> : <a href={DOWNLOAD} download>نزّل التحديث</a>}
+            {health?.can_update ? (
+              <>
+                <button type="button" onClick={startUpdate}>{update.state === 'failed' ? 'لم يكتمل. حاول مجددًا' : 'حدّث الآن'}</button>
+                {update.state === 'failed' ? <a href={DOWNLOAD} download>أو نزّله بنفسك</a> : <small>يحدّث نفسه، دون ملف تفتحه.</small>}
+              </>
+            ) : <a href={DOWNLOAD} download>نزّل التحديث</a>}
           </div>
         )}
         {children}
@@ -109,7 +97,12 @@ export default function HelperGate({ children, writing = false }) {
   return (
     <div className="helper-gate" role="status">
       <div className="helper-card">
-        {status === 'denied' ? (
+        {updating ? (
+          <>
+            <h2 className="helper-title">يُحدَّث المساعد</h2>
+            <p className="helper-line" role="status">{progress(update)} عملك محفوظ، ولا حاجة إلى تنزيل شيء.</p>
+          </>
+        ) : status === 'denied' ? (
           <>
             <h2 className="helper-title">المتصفح يمنع الاتصال</h2>
             <p className="helper-hint">{PERMISSION_HINT}</p>

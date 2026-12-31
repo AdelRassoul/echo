@@ -1,0 +1,11 @@
+/* The first-visit guide: one place at a time, marked on the page itself. */
+.gd-ring { position: fixed; z-index: 70; pointer-events: none; border: 2px solid var(--text, var(--text-primary)); border-radius: 14px; box-shadow: 0 0 0 200vmax rgba(0, 0, 0, .38); transition: top .2s, left .2s, width .2s, height .2s; }
+.gd-card { position: fixed; z-index: 71; box-sizing: border-box; padding: 18px 20px; border-radius: 16px; background: var(--panel, var(--bg-panel)); color: var(--text, var(--text-primary)); border: 1px solid var(--fb, var(--border-field)); font: 400 14.5px/1.9 'Readex Pro', sans-serif; text-align: start; }
+.gd-card b { font: 700 21px/1.5 'Amiri', serif; }
+.gd-card p { margin: 4px 0 14px; }
+.gd-card div { display: flex; align-items: center; justify-content: flex-end; gap: 10px; }
+.gd-card small { margin-inline-end: auto; color: var(--muted, var(--text-muted)); }
+.ws-page .gd-card button, .gd-card button { font: inherit; font-size: 13.5px; cursor: pointer; color: inherit; background: none; border: 1px solid var(--fb, var(--border-field)); border-radius: 10px; padding: 6px 14px; }
+.ws-page .gd-card button.main, .gd-card button.main { background: var(--text, var(--text-primary)); color: var(--bg, var(--bg-page)); border-color: transparent; }
+.gd-card button:focus-visible { outline: 2px solid var(--muted, var(--text-muted)); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { .gd-ring { transition: none; } }
