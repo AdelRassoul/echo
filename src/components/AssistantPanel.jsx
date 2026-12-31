@@ -270,7 +270,8 @@ export default function AssistantPanel({ projectId, nodeId, isText, content, pla
     const sent = action.writes ? parts(action) : null;
     if ((sent ? sent.text : action.sends && action.on !== 'project' ? now.passage : '').length > MAX_TEXT) { setError(`النص أطول من ${toArabicDigits(MAX_TEXT)} حرف. حدّد جزءًا أقصر.`); return; }
     if (sent && !own && quota?.ready && costOf(sent) > quota.left && quota.left > 0) { setError(`يحتاج هذا الطلب إلى ${toArabicDigits(costOf(sent))} من طلباتك، وبقي ${toArabicDigits(quota.left)}. أزل «أرسل الملف كله».`); return; }
-    if (asks && !canAskAi()) { setError('هذه الميزة تحتاج إلى تسجيل الدخول عبر الإنترنت.'); return; }
+    if (asks && !navigator.onLine) { setError('لا يوجد اتصال بالإنترنت. ما عدا هذا يعمل كالمعتاد.'); return; }
+    if (asks && !canAskAi()) { setError('سجّل الدخول مرة واحدة على هذا الجهاز. بعدها يكفي الاتصال بالإنترنت.'); return; }
     if (sent && !action.alone && level === 'echo' && !auto && !chosen) { barRef.current?.close(); setPicking({ action, sent }); return; }
     barRef.current?.close();
     const me = ++seq.current;

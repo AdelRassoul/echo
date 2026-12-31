@@ -174,7 +174,7 @@ export default function BackupSection({ userId }) {
   const load = () => listBackups().then(setData).catch(err => setError(err?.message || 'تعذّر تحميل النسخ'));
   useEffect(() => { if (online) load(); }, [online]);
 
-  if (!online) return <p className="lb-quiet">أنت تعمل دون اتصال. سجّل الدخول عبر الإنترنت لإنشاء نسخة أو استعادتها.</p>;
+  if (!online) return <p className="lb-quiet">سجّل الدخول مرة واحدة على هذا الجهاز لإنشاء نسخة أو استعادتها. بعدها يكفي الاتصال بالإنترنت.</p>;
   return (
     <>
       {error && <div className="lb-error" role="alert">{error}</div>}

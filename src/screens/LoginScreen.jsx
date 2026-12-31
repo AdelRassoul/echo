@@ -262,7 +262,7 @@ export default function LoginScreen() {
                     <div className="or"><i />أو<i /></div>
                     <button type="button" className="off" onClick={() => go('offline')}>
                       <svg viewBox="0 0 24 24"><path d="M3 3l18 18M8.5 8.5A7 7 0 0 0 5 14a4 4 0 0 0 4 4h8M10 6.2A7 7 0 0 1 19 12a4 4 0 0 1 1 7.7"/></svg>
-                      متابعة دون اتصال
+                      متابعة بلا كلمة مرور
                     </button>
                   </>
                 )}

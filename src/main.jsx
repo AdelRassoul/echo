@@ -13,6 +13,9 @@ initTheme();
 wakeServer();
 applyFontPrefs(DEFAULT_FONT_PREFS);
 
+/* Keeps the site on this computer, so it opens with no internet (see scripts/offline.js). */
+if (import.meta.env.PROD && 'serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
+
 ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>
     <BrowserRouter>

@@ -12,7 +12,7 @@ import {
   getPlatform,
   readPending
 } from '../api/session';
-import { saveLocalProfile, listLocalProfiles } from '../api/local';
+import { endLease, listLocalProfiles, saveLease, saveLocalProfile } from '../api/local';
 import { linkLocalUser, readHelperLink, toCloudUserId, arabicForCode } from '../api/helper';
 
 const AppContext = createContext();
@@ -41,7 +41,8 @@ export const AppProvider = ({ children }) => {
       const ms = Date.parse(r.new_expires_at);
       if (!Number.isFinite(ms)) return;
       const next = { ...sess, expiresAt: ms };
-      writeSession(next);
+      if (readSession()?.token === sess.token) writeSession(next);
+      saveLease(sess.username, { token: sess.token, expiresAt: ms });
       setLeaseInfo({ expiresAt: ms });
     } catch (err) {
       // Only an authoritative 401 on the token we STILL hold kills the session.
@@ -49,6 +50,7 @@ export const AppProvider = ({ children }) => {
         const current = readSession();
         if (current?.token === sess.token) {
           console.warn('[echo] server rejected the lease (401) — clearing session');
+          endLease(sess.username);   // this device was removed, or the lease ended
           clearSession();
           setUser(null);
           setLeaseInfo(null);
@@ -112,6 +114,7 @@ export const AppProvider = ({ children }) => {
       setLeaseInfo({ expiresAt: next.expiresAt });
       setLoading(false);
 
+      if (next.token) saveLease(next.username, { token: next.token, expiresAt: next.expiresAt });
       if (navigator.onLine) renewSilently(next);
     } else {
       clearSession();
@@ -128,9 +131,12 @@ export const AppProvider = ({ children }) => {
     };
     const off = () => setIsOnline(false);
 
+    /* A tab left open for days keeps its lease as long as there is internet. */
+    const hourly = setInterval(() => { if (navigator.onLine) on(); }, 3600000);
     window.addEventListener('online', on);
     window.addEventListener('offline', off);
     return () => {
+      clearInterval(hourly);
       window.removeEventListener('online', on);
       window.removeEventListener('offline', off);
     };
@@ -216,7 +222,7 @@ export const AppProvider = ({ children }) => {
 
   writeSession(sess);
 
-  saveLocalProfile({ username, displayName, expiresAt: ms });
+  saveLocalProfile({ username, displayName, email, expiresAt: ms, token: res.token });
 
   setUser({
     id: username,
@@ -242,6 +248,7 @@ export const AppProvider = ({ children }) => {
     const sess = readSession();
     if (guestMode && sess?.token) {
       try { await revokeLease(sess.token); } catch { /* local logout still proceeds */ }
+      endLease(sess.username);
     }
     clearSession();
     setUser(null);
@@ -275,10 +282,11 @@ export const AppProvider = ({ children }) => {
 
     setLocalUserId(linkedLocalUserId);
 
-    // Persist the offline session so a refresh keeps you in, not out.
-    writeSession({
-      token: null,
-      offlineOnly: true,
+    /* The lease is the login. With its key, everything that needs the internet works whenever there is
+       internet. Only accounts saved by an older version have no key until their next normal login. */
+    const sess = {
+      token: profile.token,
+      offlineOnly: !profile.token,
       expiresAt: profile.leaseExpiresAt,
       username: profile.username,
       displayName: profile.displayName,
@@ -288,14 +296,16 @@ export const AppProvider = ({ children }) => {
       platform: getPlatform(),
       cloudUserId: cached?.cloudUserId ?? null,
       localUserId: linkedLocalUserId
-    });
+    };
+    writeSession(sess);
+    if (navigator.onLine) renewSilently(sess);
 
     setUser({
       id: profile.cloudUserId,
       username: profile.username,
       displayName: profile.displayName,
       email: profile.email || null,
-      offlineOnly: true
+      offlineOnly: !profile.token
     });
     setLeaseInfo({ expiresAt: profile.leaseExpiresAt });
     navigate('/projects');

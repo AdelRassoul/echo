@@ -32,7 +32,7 @@ export default function AiKeySection() {
   };
   const remove = () => { removeOwnKey(); setOwn(null); setModels(null); setKey(''); };
 
-  if (!canAskAi()) return <p className="lb-quiet">سجّل الدخول عبر الإنترنت لإضافة مفتاحك.</p>;
+  if (!canAskAi()) return <p className="lb-quiet">سجّل الدخول مرة واحدة على هذا الجهاز لإضافة مفتاحك. بعدها يكفي الاتصال بالإنترنت.</p>;
   return (
     <div className="key-box">
       {error && <div className="lb-error" role="alert">{error}</div>}
