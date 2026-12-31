@@ -35,26 +35,50 @@ async function start({ space, marks }) {
   rest();
 }
 
+/* Asks the models in the background. Python is free meanwhile, so saving never waits for the internet. */
+async function askModels(wanted) {
+  let text = '';
+  const late = new AbortController();
+  const timer = setTimeout(() => late.abort(), 90000);
+  const [address, body] = questionOf(wanted);
+  try {
+    const started = await (await fetch(address, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body, signal: late.signal })).json();
+    text = await (await fetch(`${address}/${started.event_id}`, { signal: late.signal })).text();
+  } catch { /* told to the helper as no answer */ } finally { clearTimeout(timer); }
+  helper.answered(wanted, text);
+}
+const questionOf = (wanted) => { const q = helper.question(wanted); const out = q.toJs(); q.destroy(); return out; };
+
 /* Work that waits, one piece whenever no request does. */
 function rest() {
   if (stepping || !helper.busy()) return;
   stepping = true;
   setTimeout(() => {
+    let wanted;
     queue = queue.then(async () => {
-      stepping = false;
-      try { helper.step(); dirty = true; await save(); } catch (e) { console.warn('helper step:', e); }
-      rest();
+      try { wanted = helper.step(); dirty = true; await save(); } catch (e) { console.warn('helper step:', e); }
+    }).then(() => {   // outside the queue: requests go on while the models think
+      Promise.resolve(wanted && askModels(wanted)).finally(() => { wanted?.destroy?.(); stepping = false; rest(); });
     });
   }, 30);
 }
 
-async function answer({ id, method, path, headers, body }) {
+async function answer(message, again = 0) {
+  const { id, method, path, headers, body } = message;
   try {
     const input = py.toPy(new Uint8Array(body || 0));
     const list = py.toPy(headers);
     const pending = helper.call(method, path, list, input.tobytes());
     const result = await pending;
-    const [status, heads, bytes] = [result.get(0), result.get(1).toJs(), result.get(2).toJs()];
+    const status = result.get(0);
+    if (status === 0) {   // a model has to answer first; the same request is sent again after it
+      const wanted = result.get(1);
+      [input, list, pending, result].forEach(p => { try { p.destroy(); } catch { /* already gone */ } });
+      if (again > 12) throw new Error('models');
+      askModels(wanted).finally(() => { wanted.destroy(); queue = queue.then(() => answer(message, again + 1)); });
+      return;
+    }
+    const [heads, bytes] = [result.get(1).toJs(), result.get(2).toJs()];
     [input, list, pending, result].forEach(p => { try { p.destroy(); } catch { /* already gone */ } });
     if (method !== 'GET') { dirty = true; await save(); }   // answered only once it is kept
     postMessage({ id, status, headers: heads, body: bytes.buffer }, [bytes.buffer]);
@@ -67,4 +91,4 @@ onmessage = ({ data }) => {
   else if (data.wake) { if (helper) rest(); }
   else queue = queue.then(() => answer(data));
 };
-addEventListener('online', () => { if (helper) { queue = queue.then(() => { helper.step(); }); rest(); } });
+addEventListener('online', () => { if (helper) { queue = queue.then(() => { helper.internet_back(); }); queue.then(rest); } });
